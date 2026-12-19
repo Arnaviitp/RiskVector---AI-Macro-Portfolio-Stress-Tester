@@ -6,6 +6,7 @@ import { DISCLAIMER_TEXT } from "@/lib/scenarios";
 import { DEFAULT_SENSITIVITY_MATRIX } from "@/lib/stressEngine";
 import {
   MATRIX_COEFFICIENT_BOUNDS,
+  MATRIX_VERSION,
   SECTORS,
   type Sector,
   type SectorSensitivity,
@@ -100,7 +101,7 @@ export function AuditDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="audit-drawer-title"
@@ -123,7 +124,8 @@ export function AuditDrawer({
               Audit Math &amp; Sector Sensitivity Matrix
             </h2>
             <p className="text-xs text-slate-400">
-              Inspect the deterministic formula and edit in-session coefficients
+              {MATRIX_VERSION} · Inspect the deterministic formula and edit
+              coefficients
             </p>
           </div>
           <button

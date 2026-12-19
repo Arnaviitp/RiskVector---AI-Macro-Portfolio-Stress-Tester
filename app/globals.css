@@ -82,12 +82,16 @@ input[type="range"].rv-slider::-moz-range-thumb:hover {
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   html,
   body {
-    background: #060a13 !important;
-    color: #e2e8f0 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11px !important;
   }
 
   .no-print {
@@ -96,10 +100,86 @@ input[type="range"].rv-slider::-moz-range-thumb:hover {
 
   header {
     position: static !important;
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 8px 0 !important;
+  }
+
+  /* Collapse two-column grid to single-column A4 tear-sheet */
+  main > div {
+    display: block !important;
   }
 
   section,
-  article {
+  article,
+  div[class*="bg-panel"],
+  div[class*="bg-bg"] {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  strong,
+  th,
+  td {
+    color: #0f172a !important;
+  }
+
+  p,
+  span,
+  li {
+    color: #334155 !important;
+  }
+
+  .text-drawdown,
+  .text-rose-200,
+  .text-rose-300 {
+    color: #be123c !important;
+  }
+
+  .text-cushion,
+  .text-emerald-200,
+  .text-emerald-300 {
+    color: #047857 !important;
+  }
+
+  .text-warn,
+  .text-amber-200,
+  .text-amber-300 {
+    color: #b45309 !important;
+  }
+
+  .text-ai,
+  .text-cyan-100,
+  .text-cyan-200 {
+    color: #0e7490 !important;
+  }
+
+  table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+  }
+
+  section,
+  article,
+  tr {
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  footer {
+    border-top: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #475569 !important;
   }
 }

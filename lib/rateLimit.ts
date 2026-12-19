@@ -96,3 +96,64 @@ export const parseScenarioLimiter = new InMemoryRateLimiter({
   maxRequests: 20,
   windowMs: 60_000,
 });
+
+/**
+ * Distributed-ready rate-limit hook:
+ * Uses Upstash Redis REST API (fixed-window INCR + EXPIRE) when both
+ * UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are configured.
+ * Gracefully falls back to the in-memory sliding-window limiter otherwise.
+ */
+export async function checkDistributedRateLimit(options: {
+  routeKey: string;
+  ip: string;
+  fallbackLimiter: InMemoryRateLimiter;
+  maxRequests: number;
+  windowSeconds: number;
+}): Promise<RateLimitResult> {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+
+  if (url && token) {
+    try {
+      const windowBucket = Math.floor(Date.now() / (options.windowSeconds * 1000));
+      const key = `rv:rl:${options.routeKey}:${options.ip}:${windowBucket}`;
+      const res = await fetch(`${url.replace(/\/$/, "")}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([
+          ["INCR", key],
+          ["EXPIRE", key, options.windowSeconds],
+        ]),
+        signal: AbortSignal.timeout(1500),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as Array<{ result?: number }>;
+        const count = Number(data[0]?.result ?? 0);
+        if (Number.isFinite(count) && count > 0) {
+          if (count > options.maxRequests) {
+            const elapsedSec =
+              Math.floor(Date.now() / 1000) % options.windowSeconds;
+            return {
+              allowed: false,
+              remaining: 0,
+              retryAfterSeconds: Math.max(1, options.windowSeconds - elapsedSec),
+            };
+          }
+          return {
+            allowed: true,
+            remaining: Math.max(0, options.maxRequests - count),
+            retryAfterSeconds: 0,
+          };
+        }
+      }
+    } catch {
+      // Fall through cleanly to local in-memory limiter if Upstash is unreachable
+    }
+  }
+
+  return options.fallbackLimiter.check(options.ip);
+}

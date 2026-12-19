@@ -61,7 +61,7 @@ export function loadPersistedHoldings(): Holding[] | null {
     const raw = window.localStorage.getItem(KEYS.holdings);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    const result = z.array(holdingSchema).max(100).safeParse(parsed);
+    const result = z.array(holdingSchema).max(40).safeParse(parsed);
     if (!result.success) return null;
     const ids = new Set<string>();
     for (const h of result.data) {

@@ -7,9 +7,10 @@ import {
   type SensitivityMatrix,
 } from "./types";
 
-export const MAX_HOLDINGS_COUNT = 100;
+export const MAX_HOLDINGS_COUNT = 40;
 export const MAX_TOTAL_PORTFOLIO_INR = 100_000_000_000; // ₹10,000 Cr sanity ceiling
 export const MAX_SCENARIO_PROMPT_LENGTH = 500;
+export const MAX_SHARE_PAYLOAD_CHARS = 4000;
 
 export const sectorSchema = z.enum(SECTORS);
 
@@ -202,5 +203,38 @@ export const parsedScenarioOutputSchema = z
     scenarioLabel: z.string().trim().min(3).max(80),
     factors: macroFactorsSchema,
     assumptionsSummary: z.string().trim().min(10).max(400),
+  })
+  .strict();
+
+export const sharePayloadSchema = z
+  .object({
+    holdings: z
+      .array(holdingSchema)
+      .min(1)
+      .max(MAX_HOLDINGS_COUNT)
+      .superRefine((holdings, ctx) => {
+        const ids = new Set<string>();
+        let total = 0;
+        for (let i = 0; i < holdings.length; i += 1) {
+          const item = holdings[i]!;
+          if (ids.has(item.id)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `Duplicate holding ID "${item.id}".`,
+              path: [i, "id"],
+            });
+          }
+          ids.add(item.id);
+          total += item.valueINR;
+        }
+        if (total > MAX_TOTAL_PORTFOLIO_INR) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Total portfolio value exceeds supported ceiling.",
+          });
+        }
+      }),
+    factors: macroFactorsSchema,
+    scenarioLabel: z.string().trim().min(1).max(120),
   })
   .strict();

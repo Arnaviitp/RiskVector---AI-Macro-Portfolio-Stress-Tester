@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseScenarioWithAI } from "@/lib/ai";
-import { getClientIp, parseScenarioLimiter } from "@/lib/rateLimit";
+import {
+  checkDistributedRateLimit,
+  getClientIp,
+  parseScenarioLimiter,
+} from "@/lib/rateLimit";
 import { parseScenarioRequestSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -10,7 +14,13 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request.headers);
-  const limit = parseScenarioLimiter.check(ip);
+  const limit = await checkDistributedRateLimit({
+    routeKey: "parse-scenario",
+    ip,
+    fallbackLimiter: parseScenarioLimiter,
+    maxRequests: 20,
+    windowSeconds: 60,
+  });
   if (!limit.allowed) {
     return NextResponse.json(
       {

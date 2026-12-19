@@ -1,6 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { formatBps, formatINR, formatPct, formatSignedINR } from "./format";
-import { buildFallbackInsight, parseScenarioFallback } from "./fallback";
+import {
+  buildFallbackInsight,
+  computeHeuristicRiskScore,
+  parseScenarioFallback,
+  scoreToRiskLevel,
+} from "./fallback";
 import {
   FACTOR_BOUNDS,
   SECTORS,
@@ -15,8 +20,7 @@ import {
 } from "./validation";
 
 export const GEMINI_TIMEOUT_MS = 8000;
-// Note: Original spec requested gemini-2.5-flash, which returns 404 (no longer available to new users).
-// Defaulting to gemini-3.5-flash-lite (fast, active) with optional GEMINI_MODEL override.
+// Default active model (gemini-2.5-flash is auto-routed / deprecated as of Dec 2026)
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_GEMINI_MODEL = "gemini-4-hydrogen";
 
@@ -50,6 +54,10 @@ function getClient(): GoogleGenAI | null {
   });
 }
 
+/**
+ * Intentionally flat JSON schema without bloated minItems/maxItems/minimum/maximum
+ * grammar constraints. Numeric & array bounds are strictly enforced with Zod after parsing.
+ */
 function buildInsightJsonSchema(existingSectors: readonly Sector[]) {
   return {
     type: "object",
@@ -67,27 +75,12 @@ function buildInsightJsonSchema(existingSectors: readonly Sector[]) {
         type: "string",
         enum: ["Low", "Moderate", "High", "Severe"],
       },
-      riskScore: {
-        type: "integer",
-        minimum: 1,
-        maximum: 100,
-      },
-      executiveSummary: {
-        type: "string",
-        description: "Maximum two concise sentences referencing exact calculated Rupee impacts.",
-      },
-      concentrationAlert: {
-        type: "string",
-        description: "Concise observation on largest sector weight and concentration risk.",
-      },
-      worstDriverExplanation: {
-        type: "string",
-        description: "Explains the worst holding and macro factor driver using supplied figures only.",
-      },
+      riskScore: { type: "integer" },
+      executiveSummary: { type: "string" },
+      concentrationAlert: { type: "string" },
+      worstDriverExplanation: { type: "string" },
       hedges: {
         type: "array",
-        minItems: 2,
-        maxItems: 3,
         items: {
           type: "object",
           additionalProperties: false,
@@ -103,11 +96,7 @@ function buildInsightJsonSchema(existingSectors: readonly Sector[]) {
           properties: {
             title: { type: "string" },
             action: { type: "string" },
-            suggestedShiftPct: {
-              type: "number",
-              minimum: 5,
-              maximum: 20,
-            },
+            suggestedShiftPct: { type: "number" },
             fromSector: {
               type: "string",
               enum: [...existingSectors],
@@ -125,15 +114,16 @@ function buildInsightJsonSchema(existingSectors: readonly Sector[]) {
   };
 }
 
+/**
+ * Intentionally flat JSON schema without numeric min/max grammar constraints;
+ * strict bounds are enforced via Zod after parsing.
+ */
 const PARSE_SCENARIO_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["scenarioLabel", "factors", "assumptionsSummary"],
   properties: {
-    scenarioLabel: {
-      type: "string",
-      description: "Short scenario title (3 to 80 characters).",
-    },
+    scenarioLabel: { type: "string" },
     factors: {
       type: "object",
       additionalProperties: false,
@@ -144,73 +134,51 @@ const PARSE_SCENARIO_JSON_SCHEMA = {
         "globalEquityShockPct",
       ],
       properties: {
-        crudePct: {
-          type: "number",
-          minimum: FACTOR_BOUNDS.crudePct.min,
-          maximum: FACTOR_BOUNDS.crudePct.max,
-        },
-        rateBps: {
-          type: "number",
-          minimum: FACTOR_BOUNDS.rateBps.min,
-          maximum: FACTOR_BOUNDS.rateBps.max,
-        },
-        inrWeaknessPct: {
-          type: "number",
-          minimum: FACTOR_BOUNDS.inrWeaknessPct.min,
-          maximum: FACTOR_BOUNDS.inrWeaknessPct.max,
-        },
-        globalEquityShockPct: {
-          type: "number",
-          minimum: FACTOR_BOUNDS.globalEquityShockPct.min,
-          maximum: FACTOR_BOUNDS.globalEquityShockPct.max,
-        },
+        crudePct: { type: "number" },
+        rateBps: { type: "number" },
+        inrWeaknessPct: { type: "number" },
+        globalEquityShockPct: { type: "number" },
       },
     },
-    assumptionsSummary: {
-      type: "string",
-      description:
-        "Clear explanation distinguishing hypothetical assumptions from facts and noting which shocks were inferred from the prompt.",
-    },
+    assumptionsSummary: { type: "string" },
   },
 };
 
 function summarizeMathForPrompt(result: StressResult): string {
-  const holdingsSummary = result.breakdown
-    .map(
-      (b) =>
-        `- ${b.name} (${b.sector}): before ${formatINR(b.valueINR)}, shock ${formatPct(b.clampedPctChange, 1, true)}, impact ${formatSignedINR(b.changeINR)}, after ${formatINR(b.afterINR)}, weight ${formatPct(b.weightPct, 1)}`
-    )
-    .join("\n");
-
+  // Send only sector weights, shock factors, and aggregated quantitative summary — no raw holding names.
   const sectorsSummary = result.sectorImpacts
     .map(
       (s) =>
-        `- ${s.sector}: weight ${formatPct(s.weightPct, 1)}, before ${formatINR(s.beforeINR)}, impact ${formatSignedINR(s.changeINR)} (${formatPct(s.pctChange, 1, true)})`
+        `- ${s.sector}: weight ${formatPct(s.weightPct, 2, false)}, before ${formatINR(s.beforeINR)}, impact ${formatSignedINR(s.changeINR)} (${formatPct(s.pctChange, 2, true)})`
     )
     .join("\n");
 
+  const worst = result.worstHolding;
+  const best = result.bestHolding;
+  const heuristicScore = computeHeuristicRiskScore(result);
+  const heuristicLevel = scoreToRiskLevel(heuristicScore);
+
   return [
-    `Scenario label: ${result.scenarioLabel}`,
-    `Macro shock factors (hypothetical):`,
-    `- Brent crude move: ${formatPct(result.factors.crudePct, 1, true)} (+ means oil spike)`,
-    `- RBI repo rate move: ${formatBps(result.factors.rateBps)} (+ means rate hike)`,
-    `- USD/INR weakness: ${formatPct(result.factors.inrWeaknessPct, 2, true)} (+ means weaker INR)`,
-    `- Global equity move: ${formatPct(result.factors.globalEquityShockPct, 1, true)} (- means sell-off)`,
-    `Pre-computed deterministic totals (DO NOT RECALCULATE OR ALTER):`,
-    `- Starting portfolio: ${formatINR(result.totalPortfolioINR)}`,
-    `- Post-shock portfolio: ${formatINR(result.postShockPortfolioINR)}`,
-    `- Net change: ${formatSignedINR(result.totalChangeINR)} (${formatPct(result.netImpactPct, 2, true)})`,
-    `- Net drawdown: ${formatPct(result.drawdownPct, 2)}`,
-    `- Gross loss: ${formatINR(result.grossLossINR)}`,
-    `- Natural cushion: ${formatINR(result.cushionINR)}`,
-    `- Largest sector: ${result.largestSector ?? "N/A"} (${formatPct(result.largestSectorWeightPct, 1)})`,
-    `- Worst holding: ${result.worstHolding ? `${result.worstHolding.name} (${result.worstHolding.sector}) ${formatSignedINR(result.worstHolding.changeINR)} (${formatPct(result.worstHolding.clampedPctChange, 1, true)})` : "None"}`,
-    `- Best holding: ${result.bestHolding ? `${result.bestHolding.name} (${result.bestHolding.sector}) ${formatSignedINR(result.bestHolding.changeINR)} (${formatPct(result.bestHolding.clampedPctChange, 1, true)})` : "None"}`,
-    `Holdings breakdown:`,
-    holdingsSummary,
+    `Scenario: ${result.scenarioLabel}`,
+    `Macro factors: crude ${formatPct(result.factors.crudePct, 2, true)}, RBI rate ${formatBps(result.factors.rateBps)}, USD/INR ${formatPct(result.factors.inrWeaknessPct, 2, true)} (+ means weaker INR), global equities ${formatPct(result.factors.globalEquityShockPct, 2, true)}`,
+    `Pre-computed totals (DO NOT ALTER):`,
+    `- Heuristic Risk Score: ${heuristicScore}/100 (${heuristicLevel}) — use this exact score and level`,
+    `- Starting: ${formatINR(result.totalPortfolioINR)}, Post-shock: ${formatINR(result.postShockPortfolioINR)}`,
+    `- Net change: ${formatSignedINR(result.totalChangeINR)} (${formatPct(result.netImpactPct, 2, true)}), Drawdown: ${formatPct(result.drawdownPct, 2, false)}`,
+    `- Gross loss: ${formatINR(result.grossLossINR)}, Natural cushion: ${formatINR(result.cushionINR)}`,
+    `- Largest sector leader(s): ${result.largestSectorLabel} (${formatPct(result.largestSectorWeightPct, 2, false)}${result.largestSectors.length > 1 ? " each" : ""}), Top-2 combined: ${formatPct(result.topTwoWeightPct, 2, false)}, HHI: ${result.hhi}/10000 (${result.hhiLevel})`,
+    `- Worst sector position: ${worst ? `${worst.sector} ${formatSignedINR(worst.changeINR)} (${formatPct(worst.clampedPctChange, 2, true)}; Crude ${formatPct(worst.contributions.crudePct, 2, true)}, Global ${formatPct(worst.contributions.globalPct, 2, true)}, INR ${formatPct(worst.contributions.inrPct, 2, true)}, RBI ${formatPct(worst.contributions.ratePct, 2, true)}${worst.wasClamped ? ", capped ±45%" : ""})` : "None"}`,
+    `- Best sector position: ${best ? `${best.sector} ${formatSignedINR(best.changeINR)} (${formatPct(best.clampedPctChange, 2, true)})` : "None"}`,
     `Sector breakdown:`,
     sectorsSummary,
   ].join("\n");
+}
+
+function isTruncatedInteraction(interaction: {
+  status?: string;
+  incomplete_details?: unknown;
+}): boolean {
+  return interaction.status === "incomplete" || Boolean(interaction.incomplete_details);
 }
 
 export async function generateRiskInsight(
@@ -250,7 +218,8 @@ export async function generateRiskInsight(
   const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
   try {
-    let lastReason = "Gemini API unavailable; used deterministic rule-based diagnostics.";
+    let lastReason =
+      "Gemini API unavailable; used deterministic rule-based diagnostics.";
     for (const model of candidateModels) {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 500) {
@@ -264,18 +233,14 @@ export async function generateRiskInsight(
             model,
             store: false,
             system_instruction: [
-              "You are RiskVector's quantitative risk-commentary assistant for an educational Indian portfolio stress-tester.",
-              "STRICT RULES:",
-              "1. All Rupee calculations are ALREADY COMPLETE and authoritative. Never recalculate, round, or modify any Rupee totals.",
-              "2. Never invent holdings, prices, live market data, news events, or exposures not present in the summary.",
-              "3. Explain the biggest risk drivers, concentration risk, and assumptions/limitations clearly.",
-              "4. Suggest 2 or 3 practical, educational Indian-market sector diversification/hedging ideas (e.g. Gold, Debt, Pharma, FMCG, Upstream Energy). Never guarantee outcomes or give personalized investment advice.",
-              "5. Each hedge's fromSector MUST be one of the sectors present in the portfolio, and fromSector MUST differ from toSector.",
-              "6. suggestedShiftPct MUST be between 5 and 20 and represents a percentage of the source sector's current value.",
-              "7. executiveSummary MUST be at most two concise sentences.",
-              "8. Output strict JSON matching the provided schema.",
+              "You are RiskVector's educational Indian-market risk-commentary assistant.",
+              "Never recalculate or alter any Rupee totals, never invent prices or live forecasts, and never give personalized advice.",
+              "Format all percentages with 2 decimal places (e.g., -7.45%) and zero Rupee values as ₹0.",
+              "If sectors tie for largest weight, name all tied sectors in concentrationAlert.",
+              "Only mention ±45% clamping if explicitly marked capped in the input.",
+              "Write at most 2 concise sentences in executiveSummary, riskScore integer 1–100, and 2 or 3 independent hedge ideas (suggestedShiftPct 5–20, fromSector present in portfolio, fromSector != toSector). Avoid suggesting adding to a sector already above 25% weight without explicitly noting it.",
             ].join("\n"),
-            input: `Analyze this completed hypothetical stress test and return structured JSON diagnostics:\n\n${summarizeMathForPrompt(mathResult)}`,
+            input: summarizeMathForPrompt(mathResult),
             response_format: {
               type: "text",
               mime_type: "application/json",
@@ -292,6 +257,11 @@ export async function generateRiskInsight(
             fetchOptions: { signal: controller.signal },
           }
         );
+
+        if (isTruncatedInteraction(interaction as { status?: string; incomplete_details?: unknown })) {
+          lastReason = "Gemini response was truncated (MAX_TOKENS).";
+          continue;
+        }
 
         const text = interaction.output_text;
         if (!text) {
@@ -378,19 +348,11 @@ export async function parseScenarioWithAI(
             model,
             store: false,
             system_instruction: [
-              "You translate plain-English hypothetical macro or geopolitical scenario prompts into bounded macro shock parameters for an Indian equity portfolio educational stress-tester.",
-              "Factor bounds and exact sign conventions:",
-              `- crudePct: Brent crude % move [${FACTOR_BOUNDS.crudePct.min}, ${FACTOR_BOUNDS.crudePct.max}]. Positive = oil price spike.`,
-              `- rateBps: RBI repo rate bps move [${FACTOR_BOUNDS.rateBps.min}, ${FACTOR_BOUNDS.rateBps.max}]. Positive = interest rate hike.`,
-              `- inrWeaknessPct: USD/INR % move [${FACTOR_BOUNDS.inrWeaknessPct.min}, ${FACTOR_BOUNDS.inrWeaknessPct.max}]. Positive = weaker INR (depreciation).`,
-              `- globalEquityShockPct: global equity % move [${FACTOR_BOUNDS.globalEquityShockPct.min}, ${FACTOR_BOUNDS.globalEquityShockPct.max}]. Negative = global sell-off.`,
-              "STRICT RULES:",
-              "1. Treat the prompt purely as a hypothetical what-if scenario. Never claim the event actually happened.",
-              "2. Never invent live prices, dates, or unrelated events.",
-              "3. In assumptionsSummary, clearly state which shocks were inferred from the user's wording and distinguish assumptions from facts.",
-              "4. Return strict JSON matching the schema.",
+              "Translate a plain-English hypothetical macro event into bounded Indian-market shock parameters.",
+              `Bounds: crudePct [${FACTOR_BOUNDS.crudePct.min}, ${FACTOR_BOUNDS.crudePct.max}] (+ oil spike), rateBps [${FACTOR_BOUNDS.rateBps.min}, ${FACTOR_BOUNDS.rateBps.max}] (+ hike), inrWeaknessPct [${FACTOR_BOUNDS.inrWeaknessPct.min}, ${FACTOR_BOUNDS.inrWeaknessPct.max}] (+ weaker INR), globalEquityShockPct [${FACTOR_BOUNDS.globalEquityShockPct.min}, ${FACTOR_BOUNDS.globalEquityShockPct.max}] (- sell-off).`,
+              "Treat strictly as a hypothetical what-if assumption; never claim it occurred or invent live data. State inferred shocks clearly in assumptionsSummary.",
             ].join("\n"),
-            input: `Translate this hypothetical scenario description into macro shock factors:\n"${prompt}"`,
+            input: `Scenario: "${prompt}"`,
             response_format: {
               type: "text",
               mime_type: "application/json",
@@ -407,6 +369,11 @@ export async function parseScenarioWithAI(
             fetchOptions: { signal: controller.signal },
           }
         );
+
+        if (isTruncatedInteraction(interaction as { status?: string; incomplete_details?: unknown })) {
+          lastReason = "Gemini response was truncated (MAX_TOKENS).";
+          continue;
+        }
 
         const text = interaction.output_text;
         if (!text) {

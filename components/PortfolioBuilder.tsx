@@ -63,8 +63,8 @@ export function PortfolioBuilder({
       setFormError("Enter a holding name (e.g. Infosys, Nifty Bees).");
       return;
     }
-    if (holdings.length >= 100) {
-      setFormError("Maximum 100 holdings supported.");
+    if (holdings.length >= 40) {
+      setFormError("Maximum 40 holdings supported.");
       return;
     }
 
@@ -237,7 +237,7 @@ export function PortfolioBuilder({
   return (
     <section
       aria-labelledby="portfolio-builder-heading"
-      className="rounded-xl border border-borderSubtle bg-panel p-4"
+      className="no-print rounded-xl border border-borderSubtle bg-panel p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -359,7 +359,7 @@ export function PortfolioBuilder({
             <span className="text-right">Value (₹)</span>
             <span />
           </div>
-          {holdings.map((h) => {
+          {holdings.map((h, rowIndex) => {
             const draft = valueDrafts[h.id];
             const err = rowErrors[h.id];
             return (
@@ -372,9 +372,9 @@ export function PortfolioBuilder({
                     <input
                       type="text"
                       value={h.name}
-                      aria-label={`Holding name for ${h.name}`}
+                      aria-label={`Holding name row ${rowIndex + 1}`}
                       onChange={(e) => handleNameChange(h.id, e.target.value)}
-                      className={`w-full min-w-0 rounded-md border border-borderSubtle bg-bg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-ai focus:outline-none ${
+                      className={`w-full min-w-0 rounded-md border border-borderSubtle bg-bg px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                         h.isSynthetic ? "pr-16" : ""
                       }`}
                     />

@@ -47,7 +47,7 @@ function CustomTooltip({
           isNeg ? "text-drawdown" : isPos ? "text-cushion" : "text-slate-200"
         }`}
       >
-        {formatSignedINR(d.changeINR)} ({formatPct(d.pct, 1, true)})
+        {formatSignedINR(d.changeINR)} ({formatPct(d.pct, 2, true)})
       </p>
     </div>
   );
@@ -69,12 +69,16 @@ export function ImpactChart({ breakdown }: ImpactChartProps) {
       pct: item.clampedPctChange,
     }));
 
-  const maxAbs = Math.max(
-    1000,
-    ...data.map((d) => Math.abs(d.changeINR))
-  );
+  const maxAbs = Math.max(1000, ...data.map((d) => Math.abs(d.changeINR)));
   const domainPad = Math.ceil(maxAbs * 1.15);
-  const chartHeight = Math.max(220, data.length * 42 + 40);
+  const chartHeight = Math.max(260, data.length * 44 + 44);
+
+  const worst = data[0];
+  const best = data[data.length - 1];
+  const srSummary =
+    data.length === 0
+      ? "No holdings to chart."
+      : `Per-holding Rupee impact chart for ${data.length} holdings. Largest loss: ${worst?.fullName} at ${formatSignedINR(worst?.changeINR ?? 0)} (${formatPct(worst?.pct ?? 0, 2, true)}). Strongest cushion: ${best?.fullName} at ${formatSignedINR(best?.changeINR ?? 0)} (${formatPct(best?.pct ?? 0, 2, true)}).`;
 
   return (
     <section
@@ -95,28 +99,41 @@ export function ImpactChart({ breakdown }: ImpactChartProps) {
         </div>
         <div className="flex items-center gap-3 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-drawdown" />
+            <span
+              className="h-2.5 w-2.5 rounded-sm bg-drawdown"
+              aria-hidden="true"
+            />
             Loss
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2.5 w-2.5 rounded-sm bg-cushion" />
+            <span
+              className="h-2.5 w-2.5 rounded-sm bg-cushion"
+              aria-hidden="true"
+            />
             Cushion
           </span>
         </div>
       </div>
 
+      <p className="sr-only">{srSummary}</p>
+
       {data.length === 0 ? (
-        <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-borderSubtle text-xs text-slate-500">
+        <div className="flex h-[260px] items-center justify-center rounded-lg border border-dashed border-borderSubtle text-xs text-slate-500">
           Add holdings to visualize per-holding Rupee impacts.
         </div>
       ) : !mounted ? (
         <div
-          className="animate-pulse rounded-lg bg-bg/60"
+          className="min-h-[260px] animate-pulse rounded-lg bg-bg/60"
           style={{ height: `${chartHeight}px` }}
         />
       ) : (
-        <div style={{ width: "100%", height: chartHeight }}>
-          <ResponsiveContainer width="100%" height="100%">
+        <div
+          role="img"
+          aria-label={srSummary}
+          className="min-h-[260px] w-full"
+          style={{ height: `${chartHeight}px` }}
+        >
+          <ResponsiveContainer width="100%" height={chartHeight}>
             <BarChart
               data={data}
               layout="vertical"

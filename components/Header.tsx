@@ -1,30 +1,25 @@
 "use client";
 
-import {
-  Activity,
-  AlertTriangle,
-  Calculator,
-  Cpu,
-  ShieldCheck,
-} from "lucide-react";
+import { Activity, AlertTriangle, Calculator, Check, Share2 } from "lucide-react";
 import { DISCLAIMER_TEXT } from "@/lib/scenarios";
-import type { InsightSource } from "@/lib/types";
+import type { AIStatusState } from "@/lib/types";
+import { AIStatusBadge } from "./AIStatusBadge";
 
 interface HeaderProps {
-  aiMode: InsightSource;
-  aiModel: string | null;
+  aiStatus: AIStatusState;
   matrixModified: boolean;
+  shareCopied: boolean;
+  onShareLink: () => void;
   onOpenAudit: () => void;
 }
 
 export function Header({
-  aiMode,
-  aiModel,
+  aiStatus,
   matrixModified,
+  shareCopied,
+  onShareLink,
   onOpenAudit,
 }: HeaderProps) {
-  const isLive = aiMode === "gemini";
-
   return (
     <header className="sticky top-0 z-30 border-b border-borderSubtle bg-bg/95 backdrop-blur-sm">
       <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-6">
@@ -34,8 +29,11 @@ export function Header({
               <Activity className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <div className="flex items-baseline gap-2">
-                <h1 className="text-base font-semibold tracking-tight text-white sm:text-lg">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1
+                  aria-label="RiskVector — Educational"
+                  className="text-base font-semibold tracking-tight text-white sm:text-lg"
+                >
                   RiskVector
                 </h1>
                 <span className="rounded border border-borderSubtle bg-panel px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-400">
@@ -48,33 +46,33 @@ export function Header({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-                isLive
-                  ? "border-ai/40 bg-ai/10 text-ai"
-                  : "border-warn/40 bg-warn/10 text-warn"
-              }`}
-              title={
-                isLive && aiModel
-                  ? `Server-side Gemini enabled (${aiModel})`
-                  : "Running deterministic rule-based diagnostics offline"
-              }
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <AIStatusBadge status={aiStatus} />
+
+            <button
+              type="button"
+              onClick={onShareLink}
+              aria-label="Copy shareable scenario link"
+              className="no-print inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-panel px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-ai/50 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
-              {isLive ? (
-                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              {shareCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-cushion" aria-hidden="true" />
+                  <span className="text-cushion">Copied</span>
+                </>
               ) : (
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <>
+                  <Share2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  <span className="hidden sm:inline">Share Link</span>
+                </>
               )}
-              <span>
-                {isLive ? "Live Gemini AI" : "Rule-Based Offline Mode"}
-              </span>
-            </div>
+            </button>
 
             <button
               type="button"
               onClick={onOpenAudit}
-              className="no-print inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-panel px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-ai/50 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-ai"
+              aria-label="Open Audit Math and Sensitivity Matrix"
+              className="no-print inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-panel px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-ai/50 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
             >
               <Calculator className="h-3.5 w-3.5 text-ai" aria-hidden="true" />
               <span>Audit Math &amp; Matrix</span>
@@ -91,7 +89,7 @@ export function Header({
         </div>
       </div>
 
-      {/* Mandatory Educational Disclaimer Strip */}
+      {/* Educational Disclaimer Strip */}
       <div className="border-t border-warn/25 bg-warn/10">
         <div className="mx-auto flex max-w-[1440px] items-center justify-center gap-2 px-4 py-1.5 text-center text-[11px] font-medium text-amber-200 sm:px-6 sm:text-xs">
           <AlertTriangle

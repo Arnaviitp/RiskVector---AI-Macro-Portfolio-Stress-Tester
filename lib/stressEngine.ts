@@ -3,6 +3,8 @@ import {
   HOLDING_PCT_CLAMP,
   MATRIX_COEFFICIENT_BOUNDS,
   SECTORS,
+  type ConcentrationLevel,
+  type ConcentrationSummary,
   type FactorContributions,
   type HedgeIdea,
   type HedgeSimulationResult,
@@ -312,6 +314,64 @@ export function calculateHoldingShock(
   };
 }
 
+export function formatSectorList(sectors: readonly Sector[]): string {
+  if (sectors.length === 0) return "None";
+  if (sectors.length === 1) return sectors[0]!;
+  if (sectors.length === 2) return `${sectors[0]} & ${sectors[1]}`;
+  return `${sectors.slice(0, -1).join(", ")} & ${sectors[sectors.length - 1]}`;
+}
+
+/**
+ * Computes tie-aware concentration metrics including all sectors tied at the
+ * maximum weight, Top-2 combined weight, and Herfindahl-Hirschman Index (0–10,000).
+ */
+export function computeConcentration(
+  sectorImpacts: readonly SectorImpact[]
+): ConcentrationSummary {
+  if (sectorImpacts.length === 0) {
+    return {
+      largestSector: null,
+      largestSectors: [],
+      largestSectorLabel: "None",
+      largestSectorWeightPct: 0,
+      topTwoWeightPct: 0,
+      hhi: 0,
+      hhiLevel: "Low",
+    };
+  }
+
+  const byWeight = [...sectorImpacts].sort((a, b) => {
+    if (b.weightPct !== a.weightPct) return b.weightPct - a.weightPct;
+    return a.sector.localeCompare(b.sector);
+  });
+
+  const maxWeight = byWeight[0]!.weightPct;
+  const largestSectors = byWeight
+    .filter((s) => Math.abs(s.weightPct - maxWeight) < 1e-6)
+    .map((s) => s.sector);
+
+  const topTwoWeightPct =
+    (byWeight[0]?.weightPct ?? 0) + (byWeight[1]?.weightPct ?? 0);
+
+  const rawHhi = byWeight.reduce(
+    (sum, s) => sum + s.weightPct * s.weightPct,
+    0
+  );
+  const hhi = Math.min(10_000, Math.max(0, Math.round(rawHhi)));
+  const hhiLevel: ConcentrationLevel =
+    hhi >= 2500 ? "High" : hhi >= 1500 ? "Moderate" : "Low";
+
+  return {
+    largestSector: largestSectors[0] ?? null,
+    largestSectors,
+    largestSectorLabel: formatSectorList(largestSectors),
+    largestSectorWeightPct: maxWeight,
+    topTwoWeightPct,
+    hhi,
+    hhiLevel,
+  };
+}
+
 /**
  * Pure deterministic portfolio stress-test engine.
  * Single source of truth for both client previews and server API recalculations.
@@ -335,6 +395,7 @@ export function runStressTest(
       totalPortfolioINR: 0,
       postShockPortfolioINR: 0,
       totalChangeINR: 0,
+      varianceINR: 0,
       netImpactPct: 0,
       drawdownPct: 0,
       grossLossINR: 0,
@@ -344,7 +405,12 @@ export function runStressTest(
       breakdown: [],
       sectorImpacts: [],
       largestSector: null,
+      largestSectors: [],
+      largestSectorLabel: "None",
       largestSectorWeightPct: 0,
+      topTwoWeightPct: 0,
+      hhi: 0,
+      hhiLevel: "Low",
       factors: cleanFactors,
       scenarioLabel: cleanLabel,
     };
@@ -449,12 +515,15 @@ export function runStressTest(
       return a.sector.localeCompare(b.sector);
     });
 
-  const largestSectorEntry = sectorImpacts[0] ?? null;
+  const concentration = computeConcentration(sectorImpacts);
+  const varianceINR =
+    totalChangeINR - breakdown.reduce((sum, item) => sum + item.changeINR, 0);
 
   return {
     totalPortfolioINR,
     postShockPortfolioINR,
     totalChangeINR,
+    varianceINR,
     netImpactPct,
     drawdownPct,
     grossLossINR,
@@ -463,8 +532,13 @@ export function runStressTest(
     bestHolding,
     breakdown,
     sectorImpacts,
-    largestSector: largestSectorEntry?.sector ?? null,
-    largestSectorWeightPct: largestSectorEntry?.weightPct ?? 0,
+    largestSector: concentration.largestSector,
+    largestSectors: concentration.largestSectors,
+    largestSectorLabel: concentration.largestSectorLabel,
+    largestSectorWeightPct: concentration.largestSectorWeightPct,
+    topTwoWeightPct: concentration.topTwoWeightPct,
+    hhi: concentration.hhi,
+    hhiLevel: concentration.hhiLevel,
     factors: cleanFactors,
     scenarioLabel: cleanLabel,
   };

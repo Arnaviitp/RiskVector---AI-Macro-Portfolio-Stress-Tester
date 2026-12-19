@@ -13,6 +13,8 @@ export const SECTORS = [
 
 export type Sector = (typeof SECTORS)[number];
 
+export const MATRIX_VERSION = "Matrix v1.0 · Illustrative Research Betas";
+
 export const FACTOR_BOUNDS = {
   crudePct: { min: -40, max: 60, step: 1, default: 0 },
   rateBps: { min: -150, max: 200, step: 5, default: 0 },
@@ -85,10 +87,23 @@ export interface SectorImpact {
   weightPct: number;
 }
 
+export type ConcentrationLevel = "Low" | "Moderate" | "High";
+
+export interface ConcentrationSummary {
+  largestSector: Sector | null;
+  largestSectors: Sector[];
+  largestSectorLabel: string;
+  largestSectorWeightPct: number;
+  topTwoWeightPct: number;
+  hhi: number;
+  hhiLevel: ConcentrationLevel;
+}
+
 export interface StressResult {
   totalPortfolioINR: number;
   postShockPortfolioINR: number;
   totalChangeINR: number;
+  varianceINR: number;
   netImpactPct: number;
   drawdownPct: number;
   grossLossINR: number;
@@ -98,7 +113,12 @@ export interface StressResult {
   breakdown: HoldingStressBreakdown[];
   sectorImpacts: SectorImpact[];
   largestSector: Sector | null;
+  largestSectors: Sector[];
+  largestSectorLabel: string;
   largestSectorWeightPct: number;
+  topTwoWeightPct: number;
+  hhi: number;
+  hhiLevel: ConcentrationLevel;
   factors: MacroShockFactors;
   scenarioLabel: string;
 }
@@ -108,6 +128,7 @@ export interface PresetScenario {
   name: string;
   label: string;
   shortTag: string;
+  subtitle?: string;
   description: string;
   factors: MacroShockFactors;
 }
@@ -135,9 +156,17 @@ export interface AIInsight {
 
 export type InsightSource = "gemini" | "fallback";
 
+export type AIStatusState =
+  | "ai_ready_preview"
+  | "ai_loading"
+  | "ai_live_fresh"
+  | "ai_live_stale"
+  | "offline_fallback";
+
 export interface StressTestResponse {
   source: InsightSource;
   model?: string;
+  analyzedAt?: string;
   mathResult: StressResult;
   aiInsight: AIInsight;
   fallbackReason?: string;

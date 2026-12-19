@@ -25,9 +25,10 @@ export function AuditTable({ result, insight, source }: AuditTableProps) {
   const sumBefore = result.breakdown.reduce((s, r) => s + r.valueINR, 0);
   const sumImpact = result.breakdown.reduce((s, r) => s + r.changeINR, 0);
   const sumAfter = result.breakdown.reduce((s, r) => s + r.afterINR, 0);
+  const varianceINR = result.totalChangeINR - sumImpact;
   const reconciled =
+    varianceINR === 0 &&
     sumBefore === result.totalPortfolioINR &&
-    sumImpact === result.totalChangeINR &&
     sumAfter === result.postShockPortfolioINR &&
     result.totalChangeINR === result.cushionINR - result.grossLossINR;
 
@@ -102,10 +103,19 @@ export function AuditTable({ result, insight, source }: AuditTableProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {result.breakdown.length > 0 && reconciled && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-cushion/40 bg-cushion/10 px-2.5 py-0.5 text-[11px] font-medium text-cushion">
+          {result.breakdown.length > 0 && (
+            <span
+              aria-label={`Reconciliation variance: ${formatSignedINR(varianceINR)}`}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                reconciled
+                  ? "border-cushion/40 bg-cushion/10 text-cushion"
+                  : "border-drawdown/40 bg-drawdown/10 text-drawdown"
+              }`}
+            >
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              Reconciled to ₹1
+              {reconciled
+                ? "Exact ₹0 Variance"
+                : `Variance: ${formatSignedINR(varianceINR)}`}
             </span>
           )}
 

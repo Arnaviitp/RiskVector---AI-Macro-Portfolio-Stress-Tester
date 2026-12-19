@@ -32,7 +32,7 @@ const SLIDER_META: SliderMeta[] = [
       "Percentage shock to Brent crude oil price. Positive values represent an oil spike; negative values represent an oil decline.",
     positiveMeaning: "+ = Oil Spike",
     negativeMeaning: "− = Oil Drop",
-    formatValue: (v) => formatPct(v, 0, true),
+    formatValue: (v) => formatPct(v, 2, true),
   },
   {
     key: "rateBps",
@@ -59,7 +59,7 @@ const SLIDER_META: SliderMeta[] = [
       "Broad global equity shock. Negative values represent a sell-off (risk-off); positive values represent a rally (risk-on).",
     positiveMeaning: "+ = Global Rally",
     negativeMeaning: "− = Sell-Off",
-    formatValue: (v) => formatPct(v, 1, true),
+    formatValue: (v) => formatPct(v, 2, true),
   },
 ];
 
@@ -76,7 +76,7 @@ export function MacroSliders({
   return (
     <section
       aria-labelledby="macro-sliders-heading"
-      className="rounded-xl border border-borderSubtle bg-panel p-4"
+      className="no-print rounded-xl border border-borderSubtle bg-panel p-4"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">

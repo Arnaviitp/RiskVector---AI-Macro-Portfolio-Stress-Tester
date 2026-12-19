@@ -127,7 +127,7 @@ README.md
 
 ## Setup & Running Locally
 
-Requires **Node.js 22+ LTS**.
+Requires **Node.js 22+ LTS** (Node.js **24 LTS** or **26 LTS** recommended).
 
 1. Install dependencies:
    ```bash
@@ -137,12 +137,23 @@ Requires **Node.js 22+ LTS**.
    ```env
    GEMINI_API_KEY=your_gemini_api_key
    ```
-   Leave it blank to run cleanly in **Rule-Based Offline Mode**.
-3. Start the development server:
+   Leave it blank to run cleanly in **Offline Fallback** mode.
+3. *(Optional)* For multi-instance distributed rate limiting on Vercel/serverless deployments, set:
+   ```env
+   UPSTASH_REDIS_REST_URL=https://...
+   UPSTASH_REDIS_REST_TOKEN=...
+   ```
+   Without those env vars, routes cleanly use the process-local sliding-window limiter in `lib/rateLimit.ts`.
+4. Start the development server:
    ```bash
    npm run dev
    ```
    Open `http://localhost:3000`.
+
+### Stack & Upgrade Note
+
+- **Next.js**: Currently pinned on `15.5.31` (latest stable major is `16.5.3`). Kept on Next.js 15 intentionally for zero-risk stability because Next.js 16 includes breaking ESLint / `next lint` and bundler-default changes.
+- **Gemini Model**: `process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite"` via `@google/genai@3.12.0` Interactions API (`store: false`, flat JSON schema, Zod validation in TypeScript, `MAX_TOKENS` guard, 8s `AbortController` timeout).
 
 ### Verification Commands
 

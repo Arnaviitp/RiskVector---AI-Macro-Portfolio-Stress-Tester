@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, Info, X } from "lucide-react";
+import { Check, Info, X } from "lucide-react";
+import { computeHeuristicRiskScore, scoreToRiskLevel } from "@/lib/fallback";
 import { formatINR, formatPct, formatSignedINR } from "@/lib/format";
 import type { HedgeSimulationSuccess } from "@/lib/types";
 
@@ -27,17 +28,25 @@ export function HedgeComparison({
 
   const unchanged = netImpactDeltaINR === 0;
   const deltaAbs = Math.abs(netImpactDeltaINR);
+  const origRisk = computeHeuristicRiskScore(originalResult);
+  const hedgedRisk = computeHeuristicRiskScore(hedgedResult);
+  const origLevel = scoreToRiskLevel(origRisk);
+  const hedgedLevel = scoreToRiskLevel(hedgedRisk);
+  const totalShiftPct =
+    originalResult.totalPortfolioINR > 0
+      ? (transferAmountINR / originalResult.totalPortfolioINR) * 100
+      : 0;
 
   const summarySentence = improved
-    ? `Net stress impact improves from ${formatSignedINR(originalResult.totalChangeINR)} to ${formatSignedINR(hedgedResult.totalChangeINR)}, an improvement of ${formatINR(deltaAbs)}.`
+    ? `Net stress impact improves from ${formatSignedINR(originalResult.totalChangeINR)} to ${formatSignedINR(hedgedResult.totalChangeINR)}, saving ${formatINR(deltaAbs)}.`
     : unchanged
       ? `Net stress impact stays unchanged at ${formatSignedINR(hedgedResult.totalChangeINR)}.`
-      : `Net stress impact worsens from ${formatSignedINR(originalResult.totalChangeINR)} to ${formatSignedINR(hedgedResult.totalChangeINR)}, a deterioration of ${formatINR(deltaAbs)}.`;
+      : `Net stress impact worsens from ${formatSignedINR(originalResult.totalChangeINR)} to ${formatSignedINR(hedgedResult.totalChangeINR)}, adding ${formatINR(deltaAbs)} in downside.`;
 
   return (
     <section
       aria-labelledby="hedge-comparison-heading"
-      className={`rounded-xl border-2 p-4 ${
+      className={`scroll-mt-40 rounded-xl border-2 p-4 ${
         improved
           ? "border-cushion/50 bg-cushion/5"
           : unchanged
@@ -57,21 +66,18 @@ export function HedgeComparison({
             Before vs. After Hedge: {hedge.title}
           </h3>
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
-            <span>
-              Moves{" "}
-              <strong className="font-mono text-white tabular-nums">
+            <span className="font-mono tabular-nums">
+              {hedge.suggestedShiftPct}% of {hedge.fromSector} ·{" "}
+              {formatPct(totalShiftPct, 2, false)} of total ·{" "}
+              <strong className="text-white">
                 {formatINR(transferAmountINR)}
-              </strong>{" "}
-              ({hedge.suggestedShiftPct}% of {hedge.fromSector})
+              </strong>
             </span>
-            <ArrowRight className="h-3 w-3 text-slate-500" aria-hidden="true" />
-            <span>{hedge.toSector}</span>
-            <span className="text-slate-500">
-              (total capital unchanged at{" "}
-              <span className="font-mono tabular-nums text-slate-300">
-                {formatINR(hedgedResult.totalPortfolioINR)}
-              </span>
-              )
+            <span
+              aria-label={`from ${hedge.fromSector} to ${hedge.toSector}`}
+              className="rounded border border-borderSubtle bg-panel px-1.5 py-0.5 text-[11px]"
+            >
+              {hedge.fromSector} → {hedge.toSector}
             </span>
           </p>
         </div>
@@ -80,7 +86,7 @@ export function HedgeComparison({
           type="button"
           onClick={onDiscard}
           aria-label="Discard hedge simulation"
-          className="rounded-md p-1 text-slate-400 transition hover:bg-panel hover:text-white"
+          className="no-print rounded-md p-1 text-slate-400 transition hover:bg-panel hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -98,70 +104,131 @@ export function HedgeComparison({
         {summarySentence}
       </p>
 
-      <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <div className="rounded-lg border border-borderSubtle bg-panel p-3">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-            Original Net Impact
-          </p>
-          <p
-            className={`mt-1 font-mono text-base font-semibold tabular-nums ${
-              originalResult.totalChangeINR < 0
-                ? "text-drawdown"
-                : originalResult.totalChangeINR > 0
-                  ? "text-cushion"
-                  : "text-slate-200"
-            }`}
-          >
-            {formatSignedINR(originalResult.totalChangeINR)}
-          </p>
-          <p className="text-[11px] text-slate-400 tabular-nums">
-            Drawdown: {formatPct(originalResult.drawdownPct, 2)}
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-borderSubtle bg-panel p-3">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-            Hedged Net Impact
-          </p>
-          <p
-            className={`mt-1 font-mono text-base font-semibold tabular-nums ${
-              hedgedResult.totalChangeINR < 0
-                ? "text-drawdown"
-                : hedgedResult.totalChangeINR > 0
-                  ? "text-cushion"
-                  : "text-slate-200"
-            }`}
-          >
-            {formatSignedINR(hedgedResult.totalChangeINR)}
-          </p>
-          <p className="text-[11px] text-slate-400 tabular-nums">
-            Drawdown: {formatPct(hedgedResult.drawdownPct, 2)}
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-borderSubtle bg-panel p-3">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-            Net Impact Change
-          </p>
-          <p
-            className={`mt-1 font-mono text-base font-semibold tabular-nums ${
-              improved
-                ? "text-cushion"
-                : unchanged
-                  ? "text-slate-200"
-                  : "text-drawdown"
-            }`}
-          >
-            {formatSignedINR(netImpactDeltaINR)}
-          </p>
-          <p className="text-[11px] text-slate-400 tabular-nums">
-            {improved
-              ? "Reduced downside / higher gain"
-              : unchanged
-                ? "Neutral under current factors"
-                : "Increased downside under factors"}
-          </p>
-        </div>
+      {/* Side-by-side comparison table */}
+      <div className="mb-3 overflow-x-auto rounded-lg border border-borderSubtle bg-panel">
+        <table className="w-full min-w-[460px] border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-borderSubtle bg-bg/80 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <th className="px-3 py-2 text-left">Metric</th>
+              <th className="px-3 py-2 text-right">Before</th>
+              <th className="px-3 py-2 text-right">After</th>
+              <th className="px-3 py-2 text-right">Change</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borderSubtle/60 font-mono tabular-nums">
+            <tr>
+              <td className="px-3 py-2 font-sans text-slate-300">
+                Net ₹ Impact
+              </td>
+              <td className="px-3 py-2 text-right text-slate-200">
+                {formatSignedINR(originalResult.totalChangeINR)}
+              </td>
+              <td
+                className={`px-3 py-2 text-right font-semibold ${
+                  hedgedResult.totalChangeINR < 0
+                    ? "text-drawdown"
+                    : hedgedResult.totalChangeINR > 0
+                      ? "text-cushion"
+                      : "text-slate-200"
+                }`}
+              >
+                {formatSignedINR(hedgedResult.totalChangeINR)}
+              </td>
+              <td
+                className={`px-3 py-2 text-right font-semibold ${
+                  improved
+                    ? "text-cushion"
+                    : unchanged
+                      ? "text-slate-400"
+                      : "text-drawdown"
+                }`}
+              >
+                {improved
+                  ? `${formatINR(deltaAbs)} saved`
+                  : unchanged
+                    ? "₹0"
+                    : `-${formatINR(deltaAbs)}`}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-sans text-slate-300">
+                Drawdown %
+              </td>
+              <td className="px-3 py-2 text-right text-slate-200">
+                {formatPct(originalResult.drawdownPct, 2, false)}
+              </td>
+              <td className="px-3 py-2 text-right text-slate-100">
+                {formatPct(hedgedResult.drawdownPct, 2, false)}
+              </td>
+              <td
+                className={`px-3 py-2 text-right ${
+                  hedgedResult.drawdownPct < originalResult.drawdownPct
+                    ? "text-cushion"
+                    : hedgedResult.drawdownPct > originalResult.drawdownPct
+                      ? "text-drawdown"
+                      : "text-slate-400"
+                }`}
+              >
+                {formatPct(
+                  hedgedResult.drawdownPct - originalResult.drawdownPct,
+                  2,
+                  true
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-sans text-slate-300">
+                Risk Score (Heuristic)
+              </td>
+              <td className="px-3 py-2 text-right text-slate-200">
+                {origRisk} ({origLevel})
+              </td>
+              <td className="px-3 py-2 text-right text-slate-100">
+                {hedgedRisk} ({hedgedLevel})
+              </td>
+              <td
+                className={`px-3 py-2 text-right ${
+                  hedgedRisk < origRisk
+                    ? "text-cushion"
+                    : hedgedRisk > origRisk
+                      ? "text-drawdown"
+                      : "text-slate-400"
+                }`}
+              >
+                {hedgedRisk - origRisk > 0
+                  ? `+${hedgedRisk - origRisk}`
+                  : hedgedRisk - origRisk}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-3 py-2 font-sans text-slate-300">
+                Top-2 Concentration %
+              </td>
+              <td className="px-3 py-2 text-right text-slate-200">
+                {formatPct(originalResult.topTwoWeightPct, 2, false)}
+              </td>
+              <td className="px-3 py-2 text-right text-slate-100">
+                {formatPct(hedgedResult.topTwoWeightPct, 2, false)}
+              </td>
+              <td
+                className={`px-3 py-2 text-right ${
+                  hedgedResult.topTwoWeightPct < originalResult.topTwoWeightPct
+                    ? "text-cushion"
+                    : hedgedResult.topTwoWeightPct >
+                        originalResult.topTwoWeightPct
+                      ? "text-warn"
+                      : "text-slate-400"
+                }`}
+              >
+                {formatPct(
+                  hedgedResult.topTwoWeightPct - originalResult.topTwoWeightPct,
+                  2,
+                  true
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       {createdSynthetic && (
@@ -175,19 +242,19 @@ export function HedgeComparison({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="no-print flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
           onClick={onDiscard}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-panel px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-panel px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
-          Discard Simulation
+          Discard
         </button>
         <button
           type="button"
           onClick={onKeepChanges}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-cushion/60 bg-cushion/15 px-3.5 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-cushion/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cushion"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-cushion/60 bg-cushion/15 px-3.5 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-cushion/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         >
           <Check className="h-3.5 w-3.5" aria-hidden="true" />
           Keep Changes

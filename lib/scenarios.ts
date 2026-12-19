@@ -46,8 +46,9 @@ export const PRESET_SCENARIOS: readonly PresetScenario[] = [
     name: "Crude Oil Spike",
     label: "Crude Oil Hits $95/bbl",
     shortTag: "Brent +25%",
+    subtitle: "Brent +25% · Illustrative $76 → $95/bbl assumption",
     description:
-      "Hypothetical oil-shock scenario (+25% crude input; $95/bbl is an illustrative label, not a live forecast) paired with mild tightening, INR softness, and equity risk aversion.",
+      "Hypothetical oil-shock scenario (Brent +25%, illustrative $76 to $95/bbl assumption) paired with mild tightening, INR softness, and equity risk aversion.",
     factors: {
       crudePct: 25,
       rateBps: 25,

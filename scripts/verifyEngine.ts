@@ -25,8 +25,14 @@ import {
   exportPortfolioToCsv,
   importPortfolioFromCsv,
 } from "../lib/csv";
+import {
+  formatPct,
+  formatSignedINR,
+  roundHalfAway,
+} from "../lib/format";
 import { InMemoryRateLimiter } from "../lib/rateLimit";
-import type { Holding, Sector } from "../lib/types";
+import { decodeShareState, encodeShareState } from "../lib/shareLink";
+import { SECTORS, type Holding, type Sector } from "../lib/types";
 
 let passed = 0;
 
@@ -531,6 +537,117 @@ test("Additional: InMemoryRateLimiter blocks excess traffic and resets after win
   assert.equal(limiter.check("ip-2", 1200).allowed, true);
   // After window expires, IP is allowed again
   assert.equal(limiter.check("ip-1", 2200).allowed, true);
+});
+
+// Audit test — Decimal-safe rounding & formatting
+test("Audit: roundHalfAway, formatPct (2 decimals), and formatSignedINR(0)", () => {
+  assert.equal(roundHalfAway(-7.45, 1), -7.5);
+  assert.equal(roundHalfAway(7.45, 1), 7.5);
+  assert.equal(roundHalfAway(12.065, 2), 12.07);
+  assert.equal(roundHalfAway(-12.065, 2), -12.07);
+  assert.equal(roundHalfAway(-0.001, 2), 0);
+  assert.equal(formatPct(-7.45, 2), "-7.45%");
+  assert.equal(formatPct(0, 2), "0.00%");
+  assert.equal(formatPct(3.5, 2, false), "3.50%");
+  assert.equal(formatSignedINR(0), "₹0");
+  assert.equal(formatSignedINR(7000), "+₹7,000");
+  assert.equal(formatSignedINR(-74500), "-₹74,500");
+});
+
+// Audit test — Exact ₹0 variance across randomized holdings (seeded LCG)
+test("Audit: Exact ₹0 variance across 25 randomized portfolios", () => {
+  let seed = 42;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  for (let trial = 0; trial < 25; trial += 1) {
+    const count = 1 + Math.floor(rand() * 12);
+    const portfolio: Holding[] = [];
+    for (let i = 0; i < count; i += 1) {
+      portfolio.push({
+        id: `r-${trial}-${i}`,
+        name: `Asset ${i + 1}`,
+        sector: SECTORS[Math.floor(rand() * SECTORS.length)]!,
+        valueINR: Math.max(1000, Math.round(rand() * 500000)),
+      });
+    }
+    const factors = {
+      crudePct: Math.round((rand() * 100 - 40) * 10) / 10,
+      rateBps: Math.round(rand() * 350 - 150),
+      inrWeaknessPct: Math.round((rand() * 17 - 5) * 100) / 100,
+      globalEquityShockPct: Math.round((rand() * 45 - 30) * 10) / 10,
+    };
+    const res = runStressTest(portfolio, factors, `Random-${trial}`);
+    const sumBreakdown = res.breakdown.reduce((s, r) => s + r.changeINR, 0);
+    assert.equal(res.varianceINR, 0);
+    assert.equal(res.totalChangeINR, sumBreakdown);
+    assert.equal(res.postShockPortfolioINR, res.totalPortfolioINR + res.totalChangeINR);
+    assert.equal(res.totalChangeINR, res.cushionINR - res.grossLossINR);
+  }
+});
+
+// Audit test — Tied max-sector concentration detection, Top-2, and HHI
+test("Audit: Detects tied max-sector leaders (Banking & IT at 30.00% each)", () => {
+  const res = runStressTest(
+    DEFAULT_PORTFOLIO,
+    PRESET_SCENARIOS[0]!.factors,
+    PRESET_SCENARIOS[0]!.label
+  );
+  assert.deepEqual(res.largestSectors, ["Banking", "IT"]);
+  assert.equal(res.largestSectorLabel, "Banking & IT");
+  assert.equal(res.largestSectorWeightPct, 30);
+  assert.equal(res.topTwoWeightPct, 60);
+  // 30^2 + 30^2 + 20^2 + 10^2 + 10^2 = 900+900+400+100+100 = 2400
+  assert.equal(res.hhi, 2400);
+  assert.equal(res.hhiLevel, "Moderate");
+
+  const insight = buildFallbackInsight(res);
+  assert.ok(
+    insight.concentrationAlert.includes("Banking & IT"),
+    `Expected tied alert, got: ${insight.concentrationAlert}`
+  );
+  assert.ok(
+    !insight.worstDriverExplanation.includes("capped"),
+    "Unclamped holding must not mention ±45% clamping"
+  );
+  assert.ok(
+    insight.worstDriverExplanation.includes("Crude") &&
+      insight.worstDriverExplanation.includes("Global") &&
+      insight.worstDriverExplanation.includes("INR") &&
+      insight.worstDriverExplanation.includes("RBI"),
+    "Worst driver must list all 4 inline factor contributions"
+  );
+});
+
+// Audit test — CSV =CMD(...) neutralization while keeping negative numbers numeric
+test("Audit: CSV export neutralizes =CMD(...) and keeps negative numbers numeric", () => {
+  const crafted: Holding[] = [
+    { id: "c1", name: '=CMD|\' /C calc\'!A0', sector: "Paints", valueINR: 200000 },
+    { id: "c2", name: "Gold", sector: "Gold", valueINR: 100000 },
+  ];
+  const res = runStressTest(crafted, PRESET_SCENARIOS[0]!.factors, "Crude Test");
+  const csv = exportAuditReportToCsv(res);
+  assert.ok(csv.includes("'=CMD|"), "Crafted formula cell must be prefixed with '");
+  // Numeric columns for Paints (-16.35%, -32700) must remain unquoted raw numbers
+  assert.ok(csv.includes(",-16.35,"), "Negative shock % must remain numeric");
+  assert.ok(csv.includes(",-32700,"), "Negative Rupee impact must remain numeric");
+});
+
+// Audit test — Shareable link round-trip & malformed rejection
+test("Audit: Share link encodes/decodes valid state and rejects invalid payloads", () => {
+  const encoded = encodeShareState({
+    holdings: DEFAULT_PORTFOLIO,
+    factors: PRESET_SCENARIOS[4]!.factors,
+    scenarioLabel: PRESET_SCENARIOS[4]!.label,
+  });
+  assert.ok(encoded && encoded.length > 10);
+  const decoded = decodeShareState(encoded);
+  assert.ok(decoded !== null);
+  assert.equal(decoded.holdings.length, 5);
+  assert.equal(decoded.factors.crudePct, 35);
+  assert.equal(decodeShareState("not-valid-base64!!!"), null);
+  assert.equal(decodeShareState("a".repeat(5000)), null);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY.`);

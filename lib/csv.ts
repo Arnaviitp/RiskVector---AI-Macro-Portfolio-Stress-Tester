@@ -184,10 +184,10 @@ export function importPortfolioFromCsv(
   const parsedHoldings: Holding[] = [];
   const existingRows = lines.length - startIndex;
 
-  if (existingRows > 100) {
+  if (existingRows > 40) {
     return {
       ok: false,
-      error: `CSV contains ${existingRows} rows; maximum 100 holdings are supported.`,
+      error: `CSV contains ${existingRows} rows; maximum 40 holdings are supported.`,
     };
   }
 

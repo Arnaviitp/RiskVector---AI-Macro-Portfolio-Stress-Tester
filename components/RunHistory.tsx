@@ -75,7 +75,7 @@ export function RunHistory({
                     {formatSignedINR(run.totalChangeINR)}
                   </p>
                   <p className="text-[10px] text-slate-500">
-                    DD {formatPct(run.drawdownPct, 1)}
+                    DD {formatPct(run.drawdownPct, 2, false)}
                   </p>
                 </div>
               </button>

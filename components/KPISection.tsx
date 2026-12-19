@@ -88,7 +88,7 @@ export function KPISection({
             {formatPct(result.netImpactPct, 2, true)}
           </span>
           <span className="ml-2 text-slate-500">
-            Drawdown: {formatPct(result.drawdownPct, 2)}
+            Drawdown: {formatPct(result.drawdownPct, 2, false)}
           </span>
         </p>
       </div>

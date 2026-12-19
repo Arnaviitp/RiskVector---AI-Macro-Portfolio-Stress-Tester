@@ -56,71 +56,56 @@ export function computeHeuristicRiskScore(result: StressResult): number {
   return Math.max(1, Math.min(100, raw));
 }
 
-function describePrimaryFactorDriver(result: StressResult): {
-  label: string;
-  detail: string;
-} {
-  const { worstHolding, factors } = result;
+function buildFactorAttributionLine(result: StressResult): string {
+  const { worstHolding } = result;
   if (!worstHolding) {
-    return {
-      label: "No active shock",
-      detail: "No holdings are currently stressed.",
-    };
+    return "No holdings are currently stressed.";
   }
 
-  const contribs = [
-    {
-      name: `global equity move (${formatPct(factors.globalEquityShockPct, 1, true)})`,
-      value: worstHolding.contributions.globalPct,
-    },
-    {
-      name: `crude oil move (${formatPct(factors.crudePct, 1, true)})`,
-      value: worstHolding.contributions.crudePct,
-    },
-    {
-      name: `RBI repo rate move (${formatBps(factors.rateBps)})`,
-      value: worstHolding.contributions.ratePct,
-    },
-    {
-      name: `INR weakness (${formatPct(factors.inrWeaknessPct, 1, true)})`,
-      value: worstHolding.contributions.inrPct,
-    },
+  const terms = [
+    { label: "Crude", value: worstHolding.contributions.crudePct },
+    { label: "Global", value: worstHolding.contributions.globalPct },
+    { label: "INR", value: worstHolding.contributions.inrPct },
+    { label: "RBI", value: worstHolding.contributions.ratePct },
   ].sort((a, b) => a.value - b.value);
 
-  const topDrag = contribs[0]!;
-  if (topDrag.value >= 0) {
-    return {
-      label: "Mild or favorable factor mix",
-      detail: `Under this hypothetical mix (crude ${formatPct(factors.crudePct, 1, true)}, rate ${formatBps(factors.rateBps)}, USD/INR ${formatPct(factors.inrWeaknessPct, 1, true)}, global ${formatPct(factors.globalEquityShockPct, 1, true)}), no single factor drags ${worstHolding.name} negative.`,
-    };
-  }
+  const joined = terms
+    .map((t) => `${t.label} ${formatPct(t.value, 2, true)}`)
+    .join(", ");
+  const clampNote = worstHolding.wasClamped
+    ? ` (raw ${formatPct(worstHolding.rawPctChange, 2, true)} capped at ±45.00%)`
+    : "";
 
-  return {
-    label: topDrag.name,
-    detail: `Primary hypothetical drag is the ${topDrag.name}, contributing ${formatPct(topDrag.value, 1, true)} to ${worstHolding.name} before the ±45% cap.`,
-  };
+  return `${joined} = ${formatPct(worstHolding.clampedPctChange, 2, true)}${clampNote}.`;
 }
 
 function pickBestDefensiveDestination(
   result: StressResult,
   fromSector: Sector
 ): { toSector: Sector; reason: string; tradeoff: string } {
-  const candidateOrder: Sector[] = ["Gold", "Debt", "Pharma", "FMCG"];
+  const weightMap = new Map<Sector, number>(
+    result.sectorImpacts.map((s) => [s.sector, s.weightPct])
+  );
   const { factors } = result;
 
-  // Prefer Gold during equity sell-off or crude/INR spike; Debt when rates fall or flat
-  let ranked: Sector[] = candidateOrder;
+  let baseOrder: Sector[] = ["Gold", "Debt", "Pharma", "FMCG"];
   if (factors.rateBps >= 25 && factors.globalEquityShockPct <= -3) {
-    ranked = ["Gold", "Pharma", "FMCG", "Debt"];
+    baseOrder = ["Gold", "Pharma", "FMCG", "Debt"];
   } else if (factors.rateBps <= 0 && factors.globalEquityShockPct <= -5) {
-    ranked = ["Gold", "Debt", "Pharma", "FMCG"];
+    baseOrder = ["Gold", "Debt", "Pharma", "FMCG"];
   } else if (factors.crudePct >= 20) {
-    ranked = ["Gold", "Upstream Energy", "Pharma", "FMCG"];
+    baseOrder = ["Gold", "Upstream Energy", "Pharma", "FMCG"];
   } else if (factors.inrWeaknessPct >= 2) {
-    ranked = ["Pharma", "Gold", "IT", "FMCG"];
+    baseOrder = ["Pharma", "Gold", "IT", "FMCG"];
   }
 
-  const chosen = ranked.find((s) => s !== fromSector) ?? "Gold";
+  // Prefer defensive destinations currently <= 25% weight to avoid piling into concentrated sectors
+  const underCap = baseOrder.filter(
+    (s) => s !== fromSector && (weightMap.get(s) ?? 0) <= 25
+  );
+  const chosen =
+    underCap[0] ?? baseOrder.find((s) => s !== fromSector) ?? "Gold";
+  const existingWeight = weightMap.get(chosen) ?? 0;
 
   const metadata: Record<Sector, { reason: string; tradeoff: string }> = {
     Gold: {
@@ -133,7 +118,7 @@ function pickBestDefensiveDestination(
       reason:
         "High-grade domestic debt acts as a hypothetical portfolio ballast during equity risk-off shocks.",
       tradeoff:
-        "Duration remains sensitive to unexpected domestic RBI repo rate hikes.",
+        "Duration remains sensitive if the RBI raises repo rates further.",
     },
     Pharma: {
       reason:
@@ -149,19 +134,25 @@ function pickBestDefensiveDestination(
     },
     "Upstream Energy": {
       reason:
-        "Carries a positive hypothetical sensitivity to crude oil spikes (+3.5% per +10% crude move).",
+        "Carries a positive hypothetical sensitivity to crude oil spikes (+3.50% per +10% crude move).",
       tradeoff:
         "Cyclical downside if crude oil corrects sharply or global equities sell off.",
     },
+    "Downstream Energy": {
+      reason: "Benefits if crude prices reverse downward.",
+      tradeoff: "Adversely impacted when crude rises or INR weakens.",
+    },
     IT: {
       reason:
-        "Export revenues benefit hypothetically from rupee depreciation (+1.6% per +1% INR weakness).",
+        "Export revenues benefit hypothetically from rupee depreciation (+1.60% per +1% INR weakness).",
       tradeoff:
-        "High negative sensitivity (-9.5%) to global equity and tech risk-off sell-offs.",
+        "High negative sensitivity (-9.50%) to global equity and tech risk-off sell-offs.",
     },
     Banking: {
-      reason: "Liquid domestic cyclical exposure for rebalancing away from niche risks.",
-      tradeoff: "Vulnerable to global risk-off flows, inflation, and tighter liquidity.",
+      reason:
+        "Liquid domestic cyclical exposure for rebalancing away from niche risks.",
+      tradeoff:
+        "Vulnerable to global risk-off flows, inflation, and tighter liquidity.",
     },
     Auto: {
       reason: "Rebalances sector concentration away from the source sector.",
@@ -171,13 +162,19 @@ function pickBestDefensiveDestination(
       reason: "Rebalances exposure away from the source sector.",
       tradeoff: "Highly sensitive to crude oil input costs.",
     },
-    "Downstream Energy": {
-      reason: "Benefits if crude prices reverse downward.",
-      tradeoff: "Adversely impacted when crude rises or INR weakens.",
-    },
   };
 
-  return { toSector: chosen, ...metadata[chosen] };
+  const base = metadata[chosen];
+  const concNote =
+    existingWeight > 25
+      ? ` Note: ${chosen} is already above 25.00% (${formatPct(existingWeight, 2, false)}).`
+      : "";
+
+  return {
+    toSector: chosen,
+    reason: `${base.reason}${concNote}`,
+    tradeoff: base.tradeoff,
+  };
 }
 
 function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
@@ -186,7 +183,6 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
     return [];
   }
 
-  // Rank source sectors by worst Rupee loss first, then largest allocation
   const byDamage = [...activeSectors].sort((a, b) => {
     if (a.changeINR !== b.changeINR) return a.changeINR - b.changeINR;
     return b.beforeINR - a.beforeINR;
@@ -194,6 +190,9 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
 
   const hedges: HedgeIdea[] = [];
   const usedPairs = new Set<string>();
+  const weightMap = new Map<Sector, number>(
+    activeSectors.map((s) => [s.sector, s.weightPct])
+  );
 
   const tryAdd = (
     fromSector: Sector,
@@ -212,10 +211,14 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
     const amount = sectorRow
       ? Math.round(sectorRow.beforeINR * (shiftPct / 100))
       : 0;
+    const totalPct =
+      result.totalPortfolioINR > 0
+        ? (amount / result.totalPortfolioINR) * 100
+        : 0;
 
     hedges.push({
       title,
-      action: `Shift ${shiftPct}% of ${fromSector} (${formatINR(amount)}) toward ${toSector} exposure`,
+      action: `Shift ${shiftPct}% of ${fromSector} (${formatPct(totalPct, 2, false)} of total · ${formatINR(amount)}) toward ${toSector}`,
       suggestedShiftPct: shiftPct,
       fromSector,
       toSector,
@@ -224,7 +227,7 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
     });
   };
 
-  // Hedge 1: Worst-hit sector -> best defensive destination for this factor mix
+  // Hedge 1: Worst-hit sector -> best defensive destination
   const primarySource = byDamage[0]!;
   const primaryDest = pickBestDefensiveDestination(result, primarySource.sector);
   tryAdd(
@@ -232,16 +235,18 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
     primaryDest.toSector,
     15,
     `Buffer ${primarySource.sector} Drawdown`,
-    `${primarySource.sector} contributes ${formatSignedINR(primarySource.changeINR)} (${formatPct(primarySource.pctChange, 1, true)}) under this scenario. ${primaryDest.reason}`,
+    `${primarySource.sector} contributes ${formatSignedINR(primarySource.changeINR)} (${formatPct(primarySource.pctChange, 2, true)}) under this scenario. ${primaryDest.reason}`,
     primaryDest.tradeoff
   );
 
-  // Hedge 2: Concentration reducer or second-worst sector
+  // Hedge 2: Second-worst sector -> distinct defensive/crude offset
   const secondSource =
     byDamage.find((s) => s.sector !== primarySource.sector) ??
     result.sectorImpacts[0]!;
   const secondDest =
-    result.factors.crudePct >= 15 && secondSource.sector !== "Upstream Energy"
+    result.factors.crudePct >= 15 &&
+    secondSource.sector !== "Upstream Energy" &&
+    (weightMap.get("Upstream Energy") ?? 0) <= 25
       ? {
           toSector: "Upstream Energy" as Sector,
           reason:
@@ -254,50 +259,56 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
             ...result,
             factors: {
               ...result.factors,
-              // Bias second hedge toward a distinct defensive leg
               globalEquityShockPct: -5,
             },
           },
           secondSource.sector
         );
 
-  const fallbackDest: Sector =
-    secondDest.toSector === primaryDest.toSector &&
-    secondSource.sector !== "Pharma"
-      ? "Pharma"
-      : secondDest.toSector === primaryDest.toSector &&
-          secondSource.sector !== "Debt"
-        ? "Debt"
-        : secondDest.toSector === primaryDest.toSector
-          ? "FMCG"
-          : secondDest.toSector;
+  const pickAlt = (avoid: Sector, src: Sector): Sector => {
+    const candidates: Sector[] = ["Pharma", "Debt", "FMCG", "Gold"];
+    const clean = candidates.filter(
+      (s) => s !== avoid && s !== src && (weightMap.get(s) ?? 0) <= 25
+    );
+    return clean[0] ?? candidates.find((s) => s !== src) ?? "Gold";
+  };
+
+  const resolvedSecondDest =
+    secondDest.toSector === primaryDest.toSector
+      ? pickAlt(primaryDest.toSector, secondSource.sector)
+      : secondDest.toSector;
 
   tryAdd(
     secondSource.sector,
-    fallbackDest,
+    resolvedSecondDest,
     10,
-    `Diversify ${secondSource.sector} Concentration`,
-    `${secondSource.sector} represents ${formatPct(secondSource.weightPct, 1)} of the portfolio (${formatINR(secondSource.beforeINR)}). Rebalancing 10% lowers single-sector shock correlation.`,
+    `Diversify ${secondSource.sector} Exposure`,
+    `${secondSource.sector} represents ${formatPct(secondSource.weightPct, 2, false)} of the portfolio (${formatINR(secondSource.beforeINR)}). Trimming 10% lowers single-sector shock correlation.`,
     secondDest.tradeoff
   );
 
-  // Hedge 3: If available, add a third distinct idea targeting largest sector -> Debt/FMCG
-  const largest = result.largestSector ?? primarySource.sector;
+  // Hedge 3: Trim a largest/tied-largest sector toward Debt or FMCG
+  const thirdSource =
+    result.largestSectors.find((s) => s !== secondSource.sector) ??
+    result.largestSector ??
+    primarySource.sector;
   const thirdDest: Sector =
-    !usedPairs.has(`${largest}->Debt`) && largest !== "Debt"
+    !usedPairs.has(`${thirdSource}->Debt`) &&
+    thirdSource !== "Debt" &&
+    (weightMap.get("Debt") ?? 0) <= 25
       ? "Debt"
-      : largest !== "FMCG"
+      : thirdSource !== "FMCG" && (weightMap.get("FMCG") ?? 0) <= 25
         ? "FMCG"
         : "Gold";
-  if (hedges.length < 3 && largest !== thirdDest) {
+  if (hedges.length < 3 && thirdSource !== thirdDest) {
     tryAdd(
-      largest,
+      thirdSource,
       thirdDest,
       10,
       `Add ${thirdDest} Ballast`,
-      `Trims ${largest} weight (${formatPct(result.largestSectorWeightPct, 1)} of starting capital) and introduces lower-volatility ${thirdDest} exposure as an educational diversification concept.`,
+      `Trims ${thirdSource} weight (${formatPct(weightMap.get(thirdSource) ?? 0, 2, false)} of starting capital) and introduces lower-volatility ${thirdDest} exposure as an educational diversification concept.`,
       thirdDest === "Debt"
-        ? "Bond prices lose value if domestic repo rates hike further."
+        ? "Bond prices lose value if the RBI raises repo rates further."
         : "Defensive consumer staples may lag during strong risk-on rallies."
     );
   }
@@ -307,7 +318,8 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
 
 /**
  * Deterministic rule-based diagnostic fallback matching the exact AIInsight schema.
- * References actual computed Rupee values, holdings, concentration, and macro factors.
+ * References exact computed Rupee values, tied concentration leaders, Top-2 weight,
+ * HHI score, and 4-factor contribution sums formatted consistently to 2 decimals.
  */
 export function buildFallbackInsight(result: StressResult): AIInsight {
   const riskScore = computeHeuristicRiskScore(result);
@@ -315,22 +327,25 @@ export function buildFallbackInsight(result: StressResult): AIInsight {
 
   const worst = result.worstHolding;
   const best = result.bestHolding;
-  const largestSector = result.largestSector ?? "N/A";
-  const largestWeight = result.largestSectorWeightPct;
+  const hasTie = result.largestSectors.length > 1;
+  const leaderText = hasTie
+    ? `${result.largestSectorLabel} (${formatPct(result.largestSectorWeightPct, 2, false)} each)`
+    : `${result.largestSectorLabel} (${formatPct(result.largestSectorWeightPct, 2, false)})`;
 
   const executiveSummary =
     result.totalPortfolioINR <= 0
       ? "Add at least one NSE/BSE holding to compute hypothetical macro stress impacts. All results use deterministic offline assumptions."
-      : `Under "${result.scenarioLabel}", the ${formatINR(result.totalPortfolioINR)} portfolio records a hypothetical net impact of ${formatSignedINR(result.totalChangeINR)} (${formatPct(result.netImpactPct, 1, true)}) with ${formatINR(result.grossLossINR)} in gross losses offset by ${formatINR(result.cushionINR)} in natural cushion. This yields a heuristic risk score of ${riskScore}/100 (${riskLevel}) — an educational rule-based metric, not a forecast.`;
+      : `Under "${result.scenarioLabel}", the ${formatINR(result.totalPortfolioINR)} portfolio records a hypothetical net impact of ${formatSignedINR(result.totalChangeINR)} (${formatPct(result.netImpactPct, 2, true)}) with ${formatINR(result.grossLossINR)} in gross losses offset by ${formatINR(result.cushionINR)} in natural cushion. Heuristic risk score is ${riskScore}/100 (${riskLevel}) — an educational rule-based metric, not a forecast.`;
 
   const concentrationAlert =
-    largestWeight >= 30
-      ? `High concentration in ${largestSector} (${formatPct(largestWeight, 1)} of starting capital) amplifies scenario-specific sensitivity; single-sector shocks dominate portfolio swings.`
-      : `${largestSector} is the largest sector at ${formatPct(largestWeight, 1)} of starting capital, keeping single-sector concentration relatively moderated under hypothetical assumptions.`;
+    result.totalPortfolioINR <= 0
+      ? "No sector exposure to evaluate."
+      : result.largestSectorWeightPct >= 30 || result.hhi >= 2500
+        ? `High concentration in ${leaderText}. Top-2 combined weight is ${formatPct(result.topTwoWeightPct, 2, false)} with an HHI diversity score of ${result.hhi.toLocaleString("en-IN")}/10,000 (${result.hhiLevel} concentration).`
+        : `${leaderText} lead sector weights, with Top-2 combined exposure at ${formatPct(result.topTwoWeightPct, 2, false)} and HHI ${result.hhi.toLocaleString("en-IN")}/10,000 (${result.hhiLevel} concentration).`;
 
-  const driver = describePrimaryFactorDriver(result);
   const worstDriverExplanation = worst
-    ? `${worst.name} (${worst.sector}) is the largest drag at ${formatSignedINR(worst.changeINR)} (${formatPct(worst.clampedPctChange, 1, true)}). ${driver.detail}${best && best.changeINR > 0 ? ` ${best.name} provides the strongest cushion at ${formatSignedINR(best.changeINR)}.` : ""}`
+    ? `${worst.name} (${worst.sector}) is the largest drag at ${formatSignedINR(worst.changeINR)} (${formatPct(worst.clampedPctChange, 2, true)}). Factors: ${buildFactorAttributionLine(result)}${best && best.changeINR > 0 ? ` ${best.name} provides the strongest cushion at ${formatSignedINR(best.changeINR)} (${formatPct(best.clampedPctChange, 2, true)}).` : ""}`
     : "No holdings are currently available to diagnose.";
 
   const hedges = buildRuleBasedHedges(result);
@@ -360,7 +375,6 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
   const matchedKeywords: string[] = [];
   const notes: string[] = [];
 
-  // Extract explicit numbers if the user typed e.g. "crude jumps 30%" or "rate hike 75 bps"
   const pctMatchNear = (keywords: string[]): number | null => {
     for (const kw of keywords) {
       const regex = new RegExp(
@@ -378,7 +392,6 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
 
   const bpsMatch = prompt.match(/([+-]?\d{1,3})\s*(?:bps|basis points)/i);
 
-  // 1. Crude / Oil / Geopolitics
   const crudeTerms = [
     "oil",
     "crude",
@@ -400,21 +413,35 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
       lower.includes("oil crash") ||
       lower.includes("oil plunge");
     if (explicit !== null) {
-      factors.crudePct = Math.max(-40, Math.min(60, isDrop ? -Math.abs(explicit) : explicit));
+      factors.crudePct = Math.max(
+        -40,
+        Math.min(60, isDrop ? -Math.abs(explicit) : explicit)
+      );
     } else if (isDrop) {
       factors.crudePct = -20;
-    } else if (lower.includes("hormuz") || lower.includes("war") || lower.includes("supply squeeze")) {
+    } else if (
+      lower.includes("hormuz") ||
+      lower.includes("war") ||
+      lower.includes("supply squeeze")
+    ) {
       factors.crudePct = 35;
     } else {
       factors.crudePct = 20;
     }
     notes.push(
-      `Crude oil ${formatPct(factors.crudePct, 0, true)} (inferred from: ${crudeHits.join(", ")})`
+      `Crude oil ${formatPct(factors.crudePct, 2, true)} (inferred from: ${crudeHits.join(", ")})`
     );
   }
 
-  // 2. RBI / Rates / Inflation
-  const rateTerms = ["rbi", "rate", "repo", "inflation", "interest hike", "hawkish", "tighten"];
+  const rateTerms = [
+    "rbi",
+    "rate",
+    "repo",
+    "inflation",
+    "interest hike",
+    "hawkish",
+    "tighten",
+  ];
   const rateHits = rateTerms.filter((t) => lower.includes(t));
   if (rateHits.length > 0) {
     matchedKeywords.push(...rateHits);
@@ -425,7 +452,10 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
       lower.includes("cuts rate");
     if (bpsMatch?.[1]) {
       const val = Number(bpsMatch[1]);
-      factors.rateBps = Math.max(-150, Math.min(200, isCut ? -Math.abs(val) : val));
+      factors.rateBps = Math.max(
+        -150,
+        Math.min(200, isCut ? -Math.abs(val) : val)
+      );
     } else {
       factors.rateBps = isCut ? -50 : 50;
     }
@@ -434,12 +464,25 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
     );
   }
 
-  // 3. Currency / INR / USD
-  const fxTerms = ["rupee", "inr", "dollar", "usd", "depreciation", "fx", "currency"];
+  const fxTerms = [
+    "rupee",
+    "inr",
+    "dollar",
+    "usd",
+    "depreciation",
+    "fx",
+    "currency",
+  ];
   const fxHits = fxTerms.filter((t) => lower.includes(t));
   if (fxHits.length > 0) {
     matchedKeywords.push(...fxHits);
-    const explicitFx = pctMatchNear(["rupee", "inr", "usd", "dollar", "depreciat"]);
+    const explicitFx = pctMatchNear([
+      "rupee",
+      "inr",
+      "usd",
+      "dollar",
+      "depreciat",
+    ]);
     const isStronger =
       lower.includes("rupee strengthens") ||
       lower.includes("inr strengthens") ||
@@ -454,11 +497,10 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
       factors.inrWeaknessPct = isStronger ? -1.5 : 3;
     }
     notes.push(
-      `USD/INR ${formatPct(factors.inrWeaknessPct, 1, true)} ${factors.inrWeaknessPct >= 0 ? "weaker INR" : "stronger INR"} (inferred from: ${fxHits.join(", ")})`
+      `USD/INR ${formatPct(factors.inrWeaknessPct, 2, true)} ${factors.inrWeaknessPct >= 0 ? "weaker INR" : "stronger INR"} (inferred from: ${fxHits.join(", ")})`
     );
   }
 
-  // 4. Global equities / Tech / Recession
   const equityTerms = [
     "crash",
     "recession",
@@ -476,7 +518,14 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
   const eqHits = equityTerms.filter((t) => lower.includes(t));
   if (eqHits.length > 0) {
     matchedKeywords.push(...eqHits);
-    const explicitEq = pctMatchNear(["equit", "crash", "sell", "nasdaq", "tech", "rally"]);
+    const explicitEq = pctMatchNear([
+      "equit",
+      "crash",
+      "sell",
+      "nasdaq",
+      "tech",
+      "rally",
+    ]);
     const isRally = lower.includes("rally") || lower.includes("bull");
     if (explicitEq !== null) {
       factors.globalEquityShockPct = Math.max(
@@ -491,14 +540,12 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
       factors.globalEquityShockPct = -8;
     }
     notes.push(
-      `Global equities ${formatPct(factors.globalEquityShockPct, 0, true)} (inferred from: ${eqHits.join(", ")})`
+      `Global equities ${formatPct(factors.globalEquityShockPct, 2, true)} (inferred from: ${eqHits.join(", ")})`
     );
   }
 
-  // Deduplicate matched keywords
   const uniqueKeywords = Array.from(new Set(matchedKeywords));
 
-  // Build concise label
   let scenarioLabel = "Custom Offline Scenario";
   if (notes.length > 0) {
     const cleanPrompt = prompt.trim().replace(/\s+/g, " ");

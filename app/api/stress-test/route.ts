@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateRiskInsight } from "@/lib/ai";
-import { getClientIp, stressTestLimiter } from "@/lib/rateLimit";
+import {
+  checkDistributedRateLimit,
+  getClientIp,
+  stressTestLimiter,
+} from "@/lib/rateLimit";
 import {
   DEFAULT_SENSITIVITY_MATRIX,
   StressEngineError,
@@ -16,7 +20,13 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request.headers);
-  const limit = stressTestLimiter.check(ip);
+  const limit = await checkDistributedRateLimit({
+    routeKey: "stress-test",
+    ip,
+    fallbackLimiter: stressTestLimiter,
+    maxRequests: 30,
+    windowSeconds: 60,
+  });
   if (!limit.allowed) {
     return NextResponse.json(
       {
@@ -106,6 +116,7 @@ export async function POST(request: NextRequest) {
   const response: StressTestResponse = {
     source: aiOutcome.source,
     ...(aiOutcome.model ? { model: aiOutcome.model } : {}),
+    analyzedAt: new Date().toISOString(),
     mathResult,
     aiInsight: aiOutcome.insight,
     ...(aiOutcome.fallbackReason

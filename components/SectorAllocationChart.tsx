@@ -4,12 +4,20 @@ import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { formatINR, formatPct } from "@/lib/format";
-import type { Sector, SectorImpact } from "@/lib/types";
+import type {
+  ConcentrationLevel,
+  Sector,
+  SectorImpact,
+} from "@/lib/types";
 
 interface SectorAllocationChartProps {
   sectorImpacts: SectorImpact[];
-  largestSector: Sector | null;
+  largestSectors: Sector[];
+  largestSectorLabel: string;
   largestSectorWeightPct: number;
+  topTwoWeightPct: number;
+  hhi: number;
+  hhiLevel: ConcentrationLevel;
 }
 
 const SECTOR_COLORS: Record<Sector, string> = {
@@ -38,7 +46,7 @@ function CustomTooltip({
     <div className="rounded-lg border border-borderSubtle bg-bg px-3 py-2 text-xs shadow-lg">
       <p className="font-semibold text-white">{s.sector}</p>
       <p className="mt-1 font-mono text-slate-200 tabular-nums">
-        {formatINR(s.beforeINR)} ({formatPct(s.weightPct, 1)})
+        {formatINR(s.beforeINR)} ({formatPct(s.weightPct, 2, false)})
       </p>
       <p
         className={`font-mono text-[11px] tabular-nums ${
@@ -49,7 +57,7 @@ function CustomTooltip({
               : "text-slate-400"
         }`}
       >
-        Shock: {formatPct(s.pctChange, 1, true)}
+        Shock: {formatPct(s.pctChange, 2, true)}
       </p>
     </div>
   );
@@ -57,22 +65,35 @@ function CustomTooltip({
 
 export function SectorAllocationChart({
   sectorImpacts,
-  largestSector,
+  largestSectors,
+  largestSectorLabel,
   largestSectorWeightPct,
+  topTwoWeightPct,
+  hhi,
+  hhiLevel,
 }: SectorAllocationChartProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const isConcentrated = largestSectorWeightPct >= 30;
+  const hasTie = largestSectors.length > 1;
+  const isConcentrated = largestSectorWeightPct >= 30 || hhi >= 2500;
+  const leaderSummary = hasTie
+    ? `${largestSectorLabel} (${formatPct(largestSectorWeightPct, 2, false)} each)`
+    : `${largestSectorLabel} (${formatPct(largestSectorWeightPct, 2, false)})`;
+
+  const srSummary =
+    sectorImpacts.length === 0
+      ? "No sectors allocated."
+      : `Sector allocation led by ${leaderSummary}. Top-2 combined weight is ${formatPct(topTwoWeightPct, 2, false)}. HHI diversity score is ${hhi} out of 10,000 (${hhiLevel} concentration).`;
 
   return (
     <section
       aria-labelledby="sector-allocation-heading"
       className="flex flex-col rounded-xl border border-borderSubtle bg-panel p-4"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2
             id="sector-allocation-heading"
@@ -82,41 +103,75 @@ export function SectorAllocationChart({
           </h2>
           <p className="text-xs text-slate-400">
             Largest:{" "}
-            <span className="font-medium text-slate-200">
-              {largestSector ?? "—"}
-            </span>{" "}
-            <span className="font-mono tabular-nums text-slate-300">
-              ({formatPct(largestSectorWeightPct, 1)})
-            </span>
+            <span className="font-medium text-slate-200">{leaderSummary}</span>
           </p>
         </div>
 
         {isConcentrated && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-[10px] font-semibold text-warn">
+          <span
+            aria-label={`High concentration alert: ${leaderSummary}`}
+            className="inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-[10px] font-semibold text-warn"
+          >
             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            High Concentration
+            {hasTie ? "Tied Concentration" : "High Concentration"}
           </span>
         )}
       </div>
 
+      {/* Concentration metrics strip: Top-2 & HHI */}
+      {sectorImpacts.length > 0 && (
+        <div className="mb-3 grid grid-cols-2 gap-2 text-[11px]">
+          <div className="rounded-lg border border-borderSubtle bg-bg/60 px-2.5 py-1.5">
+            <span className="block text-[9px] uppercase tracking-wider text-slate-500">
+              Top-2 Combined
+            </span>
+            <span className="font-mono font-semibold text-slate-100 tabular-nums">
+              {formatPct(topTwoWeightPct, 2, false)}
+            </span>
+          </div>
+          <div className="rounded-lg border border-borderSubtle bg-bg/60 px-2.5 py-1.5">
+            <span className="block text-[9px] uppercase tracking-wider text-slate-500">
+              HHI Diversity (0–10,000)
+            </span>
+            <span
+              className={`font-mono font-semibold tabular-nums ${
+                hhiLevel === "High"
+                  ? "text-drawdown"
+                  : hhiLevel === "Moderate"
+                    ? "text-warn"
+                    : "text-cushion"
+              }`}
+            >
+              {hhi.toLocaleString("en-IN")} · {hhiLevel}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <p className="sr-only">{srSummary}</p>
+
       {sectorImpacts.length === 0 ? (
-        <div className="flex h-[220px] items-center justify-center rounded-lg border border-dashed border-borderSubtle text-xs text-slate-500">
+        <div className="flex h-[260px] items-center justify-center rounded-lg border border-dashed border-borderSubtle text-xs text-slate-500">
           Add holdings to view sector weights.
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[170px_1fr]">
-          <div className="relative mx-auto h-[170px] w-[170px]">
+        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[190px_1fr]">
+          <div
+            role="img"
+            aria-label={srSummary}
+            className="relative mx-auto h-[190px] w-[190px] min-h-[190px]"
+          >
             {!mounted ? (
-              <div className="h-full w-full animate-pulse rounded-full bg-bg/60" />
+              <div className="h-[190px] w-[190px] animate-pulse rounded-full bg-bg/60" />
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={190}>
                 <PieChart>
                   <Pie
                     data={sectorImpacts}
                     dataKey="beforeINR"
                     nameKey="sector"
-                    innerRadius={48}
-                    outerRadius={74}
+                    innerRadius={52}
+                    outerRadius={80}
                     paddingAngle={sectorImpacts.length > 1 ? 2 : 0}
                     stroke="#0D1424"
                     strokeWidth={2}
@@ -133,12 +188,12 @@ export function SectorAllocationChart({
                 </PieChart>
               </ResponsiveContainer>
             )}
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
               <span className="font-mono text-sm font-semibold text-white tabular-nums">
-                {formatPct(largestSectorWeightPct, 0)}
+                {formatPct(largestSectorWeightPct, 2, false)}
               </span>
-              <span className="max-w-[82px] truncate text-[10px] text-slate-400">
-                {largestSector}
+              <span className="max-w-[92px] text-[10px] leading-tight text-slate-300">
+                {hasTie ? `${largestSectorLabel} (tied)` : largestSectorLabel}
               </span>
             </div>
           </div>
@@ -153,15 +208,16 @@ export function SectorAllocationChart({
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-sm"
                     style={{ backgroundColor: SECTOR_COLORS[s.sector] }}
+                    aria-hidden="true"
                   />
                   <span className="truncate text-slate-200">{s.sector}</span>
                 </div>
-                <div className="flex shrink-0 items-center gap-3 font-mono tabular-nums">
+                <div className="flex shrink-0 items-center gap-2.5 font-mono tabular-nums">
                   <span className="text-slate-400">
                     {formatINR(s.beforeINR)}
                   </span>
-                  <span className="w-11 text-right font-semibold text-slate-100">
-                    {formatPct(s.weightPct, 1)}
+                  <span className="w-14 text-right font-semibold text-slate-100">
+                    {formatPct(s.weightPct, 2, false)}
                   </span>
                 </div>
               </li>

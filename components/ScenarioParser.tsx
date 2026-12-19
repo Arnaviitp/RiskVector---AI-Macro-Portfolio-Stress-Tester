@@ -170,7 +170,7 @@ export function ScenarioParser({ onParsed }: ScenarioParserProps) {
   return (
     <section
       aria-labelledby="nl-parser-heading"
-      className="rounded-xl border border-borderSubtle bg-panel p-4"
+      className="no-print rounded-xl border border-borderSubtle bg-panel p-4"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -221,10 +221,11 @@ export function ScenarioParser({ onParsed }: ScenarioParserProps) {
         <textarea
           rows={2}
           maxLength={500}
+          aria-label="Describe a hypothetical macro or geopolitical scenario"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Type an event, e.g. Crude jumps 30% and geopolitical tensions escalate."
-          className="w-full resize-none rounded-lg border border-borderSubtle bg-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-ai focus:outline-none"
+          className="w-full resize-none rounded-lg border border-borderSubtle bg-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
         />
 
         <div className="flex items-center justify-between gap-2">

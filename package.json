@@ -2,6 +2,9 @@
   "name": "riskvector",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "description": "RiskVector — AI Macro Portfolio Stress-Tester (Educational Prototype)",
   "scripts": {
     "dev": "next dev",
