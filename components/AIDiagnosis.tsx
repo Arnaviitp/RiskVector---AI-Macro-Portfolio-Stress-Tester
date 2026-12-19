@@ -24,6 +24,7 @@ interface AIDiagnosisProps {
   sectorImpacts: SectorImpact[];
   activeSectors: ReadonlySet<Sector>;
   activeHedgeKey: string | null;
+  hedgeButtonLabel?: string;
   onSimulateHedge: (hedge: HedgeIdea, key: string) => void;
   onReanalyze: () => void;
 }
@@ -40,6 +41,7 @@ export function AIDiagnosis({
   sectorImpacts,
   activeSectors,
   activeHedgeKey,
+  hedgeButtonLabel = "Preview This Fix",
   onSimulateHedge,
   onReanalyze,
 }: AIDiagnosisProps) {
@@ -124,7 +126,7 @@ export function AIDiagnosis({
             Portfolio holdings, macro factors, or sensitivity coefficients have
             changed since this diagnostic ran. KPI cards, charts, and audit
             table reflect your latest inputs live; click{" "}
-            <span className="font-semibold">Analyze with AI</span> to refresh.
+            <span className="font-semibold">Run AI Check</span> to refresh.
           </div>
         </div>
       )}
@@ -202,6 +204,7 @@ export function AIDiagnosis({
                     totalPortfolioINR={totalPortfolioINR}
                     sourceAvailable={activeSectors.has(hedge.fromSector)}
                     isActiveSimulation={activeHedgeKey === key}
+                    buttonLabel={hedgeButtonLabel}
                     onSimulate={(h) => onSimulateHedge(h, key)}
                   />
                 );

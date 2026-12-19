@@ -218,7 +218,7 @@ function buildRuleBasedHedges(result: StressResult): HedgeIdea[] {
 
     hedges.push({
       title,
-      action: `Shift ${shiftPct}% of ${fromSector} (${formatPct(totalPct, 2, false)} of total · ${formatINR(amount)}) toward ${toSector}`,
+      action: `Move ${formatINR(amount)} from ${fromSector} → ${toSector} (${formatPct(totalPct, 2, false)} of total portfolio)`,
       suggestedShiftPct: shiftPct,
       fromSector,
       toSector,
@@ -340,9 +340,7 @@ export function buildFallbackInsight(result: StressResult): AIInsight {
   const concentrationAlert =
     result.totalPortfolioINR <= 0
       ? "No sector exposure to evaluate."
-      : result.largestSectorWeightPct >= 30 || result.hhi >= 2500
-        ? `High concentration in ${leaderText}. Top-2 combined weight is ${formatPct(result.topTwoWeightPct, 2, false)} with an HHI diversity score of ${result.hhi.toLocaleString("en-IN")}/10,000 (${result.hhiLevel} concentration).`
-        : `${leaderText} lead sector weights, with Top-2 combined exposure at ${formatPct(result.topTwoWeightPct, 2, false)} and HHI ${result.hhi.toLocaleString("en-IN")}/10,000 (${result.hhiLevel} concentration).`;
+      : `Elevated single-sector weight in ${leaderText} with Top-2 combined at ${formatPct(result.topTwoWeightPct, 2, false)}. Overall HHI concentration is ${result.hhi.toLocaleString("en-IN")}/10,000 (${result.hhiLevel}).`;
 
   const worstDriverExplanation = worst
     ? `${worst.name} (${worst.sector}) is the largest drag at ${formatSignedINR(worst.changeINR)} (${formatPct(worst.clampedPctChange, 2, true)}). Factors: ${buildFactorAttributionLine(result)}${best && best.changeINR > 0 ? ` ${best.name} provides the strongest cushion at ${formatSignedINR(best.changeINR)} (${formatPct(best.clampedPctChange, 2, true)}).` : ""}`

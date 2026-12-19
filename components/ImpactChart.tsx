@@ -103,14 +103,14 @@ export function ImpactChart({ breakdown }: ImpactChartProps) {
               className="h-2.5 w-2.5 rounded-sm bg-drawdown"
               aria-hidden="true"
             />
-            Loss
+            Loses value
           </span>
           <span className="inline-flex items-center gap-1">
             <span
               className="h-2.5 w-2.5 rounded-sm bg-cushion"
               aria-hidden="true"
             />
-            Cushion
+            Cushions portfolio
           </span>
         </div>
       </div>

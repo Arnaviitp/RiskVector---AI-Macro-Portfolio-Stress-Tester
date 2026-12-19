@@ -11,6 +11,7 @@ interface HedgeCardProps {
   totalPortfolioINR: number;
   sourceAvailable: boolean;
   isActiveSimulation: boolean;
+  buttonLabel?: string;
   onSimulate: (hedge: HedgeIdea) => void;
 }
 
@@ -21,6 +22,7 @@ export function HedgeCard({
   totalPortfolioINR,
   sourceAvailable,
   isActiveSimulation,
+  buttonLabel = "Preview This Fix",
   onSimulate,
 }: HedgeCardProps) {
   const shiftINR = Math.round(fromSectorINR * (hedge.suggestedShiftPct / 100));
@@ -30,35 +32,33 @@ export function HedgeCard({
 
   return (
     <article
-      className={`flex flex-col rounded-lg border p-3 transition ${
+      className={`flex flex-col rounded-lg border p-3.5 transition ${
         isActiveSimulation
           ? "border-ai bg-ai/5"
           : "border-borderSubtle bg-bg/70"
       }`}
     >
-      <div className="mb-1.5 flex items-start justify-between gap-2">
+      <div className="mb-2 flex items-start justify-between gap-2">
         <h4 className="text-xs font-semibold text-white">{hedge.title}</h4>
-        <span className="shrink-0 rounded bg-panelAlt px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ai tabular-nums">
-          {hedge.suggestedShiftPct}%
+        <span className="shrink-0 whitespace-nowrap rounded bg-panelAlt px-2 py-0.5 font-mono text-[10px] font-semibold text-ai tabular-nums">
+          {hedge.suggestedShiftPct}% of sector
         </span>
       </div>
 
-      {/* Clear direction pill with proper spacing and accessible label */}
-      <div
-        aria-label={`Shift from ${hedge.fromSector} to ${hedge.toSector}`}
-        className="mb-1.5 inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md border border-borderSubtle bg-panel px-2 py-1 text-[11px] font-medium"
+      {/* Single clean action line without duplicated sizing badge */}
+      <p
+        aria-label={`Move ${formatINR(shiftINR)} from ${hedge.fromSector} to ${hedge.toSector} (${formatPct(totalShiftPct, 2, false)} of total portfolio)`}
+        className="mb-2 rounded-md border border-borderSubtle bg-panel px-2.5 py-1.5 text-[11px] font-medium text-slate-100 tabular-nums"
       >
-        <span className="text-slate-200">{hedge.fromSector}</span>
+        Move {formatINR(shiftINR)} from{" "}
+        <span className="text-slate-200">{hedge.fromSector}</span>{" "}
         <span aria-hidden="true" className="text-slate-500">
           →
+        </span>{" "}
+        <span className="text-cyan-200">{hedge.toSector}</span>{" "}
+        <span className="text-slate-400">
+          ({formatPct(totalShiftPct, 2, false)} of total portfolio)
         </span>
-        <span className="text-cyan-200">{hedge.toSector}</span>
-      </div>
-
-      {/* Both sector-relative and total-portfolio shift */}
-      <p className="mb-2 font-mono text-[10px] text-slate-300 tabular-nums">
-        {hedge.suggestedShiftPct}% of {hedge.fromSector} ·{" "}
-        {formatPct(totalShiftPct, 2, false)} of total · {formatINR(shiftINR)}
       </p>
 
       {destHighConcentration && (
@@ -74,12 +74,11 @@ export function HedgeCard({
         </p>
       )}
 
-      <p className="mb-1.5 text-[11px] text-slate-200">{hedge.action}</p>
-      <p className="mb-1.5 text-[11px] leading-relaxed text-slate-400">
-        <span className="font-medium text-slate-300">Rationale:</span>{" "}
+      <p className="mb-1.5 text-[11px] leading-relaxed text-slate-300">
+        <span className="font-medium text-slate-200">Why:</span>{" "}
         {hedge.rationale}
       </p>
-      <p className="mb-2 text-[11px] leading-relaxed text-amber-200/80">
+      <p className="mb-2 text-[11px] leading-relaxed text-amber-200/85">
         <span className="font-medium text-warn">Trade-off:</span>{" "}
         {hedge.tradeoff}
       </p>
@@ -93,17 +92,15 @@ export function HedgeCard({
           type="button"
           disabled={!sourceAvailable}
           onClick={() => onSimulate(hedge)}
-          aria-label={`Simulate hedge: ${hedge.title} (${hedge.fromSector} to ${hedge.toSector})`}
-          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 ${
+          aria-label={`${buttonLabel}: ${hedge.title} (${hedge.fromSector} to ${hedge.toSector})`}
+          className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 ${
             isActiveSimulation
               ? "border-ai bg-ai/20 text-white"
-              : "border-ai/40 bg-ai/10 text-ai hover:bg-ai/20"
+              : "border-ai/45 bg-ai/10 text-ai hover:bg-ai/20"
           }`}
         >
           <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            {isActiveSimulation ? "Simulated Above" : "Simulate This Hedge"}
-          </span>
+          <span>{isActiveSimulation ? "Previewing Above" : buttonLabel}</span>
         </button>
         {!sourceAvailable && (
           <p className="mt-1 text-center text-[10px] text-warn">

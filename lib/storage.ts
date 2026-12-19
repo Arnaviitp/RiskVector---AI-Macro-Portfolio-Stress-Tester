@@ -17,7 +17,11 @@ const KEYS = {
   holdings: "riskvector:v1:holdings",
   matrix: "riskvector:v1:matrix",
   history: "riskvector:v1:history",
+  viewMode: "riskvector:v1:viewMode",
+  welcomeDismissed: "riskvector:v1:welcomeDismissed",
 } as const;
+
+export type ViewMode = "simple" | "pro";
 
 export interface SavedRunSnapshot {
   id: string;
@@ -137,12 +141,51 @@ export function saveRunHistory(runs: readonly SavedRunSnapshot[]): void {
   }
 }
 
+export function loadViewMode(): ViewMode {
+  if (!canUseStorage()) return "simple";
+  try {
+    const raw = window.localStorage.getItem(KEYS.viewMode);
+    return raw === "pro" ? "pro" : "simple";
+  } catch {
+    return "simple";
+  }
+}
+
+export function saveViewMode(mode: ViewMode): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.setItem(KEYS.viewMode, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadWelcomeDismissed(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return window.localStorage.getItem(KEYS.welcomeDismissed) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveWelcomeDismissed(): void {
+  if (!canUseStorage()) return;
+  try {
+    window.localStorage.setItem(KEYS.welcomeDismissed, "1");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function clearAllPersistedData(): void {
   if (!canUseStorage()) return;
   try {
     window.localStorage.removeItem(KEYS.holdings);
     window.localStorage.removeItem(KEYS.matrix);
     window.localStorage.removeItem(KEYS.history);
+    window.localStorage.removeItem(KEYS.viewMode);
+    window.localStorage.removeItem(KEYS.welcomeDismissed);
   } catch {
     // Ignore storage errors
   }

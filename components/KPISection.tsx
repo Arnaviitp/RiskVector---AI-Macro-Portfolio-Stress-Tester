@@ -3,6 +3,7 @@
 import { ArrowDownRight, ArrowUpRight, ShieldAlert, Wallet } from "lucide-react";
 import { formatINR, formatPct, formatSignedINR } from "@/lib/format";
 import type { RiskLevel, StressResult } from "@/lib/types";
+import { HelpTooltip } from "./HelpTooltip";
 
 interface KPISectionProps {
   result: StressResult;
@@ -87,8 +88,12 @@ export function KPISection({
           >
             {formatPct(result.netImpactPct, 2, true)}
           </span>
-          <span className="ml-2 text-slate-500">
+          <span className="ml-2 inline-flex items-center gap-1 text-slate-500">
             Drawdown: {formatPct(result.drawdownPct, 2, false)}
+            <HelpTooltip
+              label="Drawdown"
+              text="Percentage decline from starting portfolio value: max(0, −Net %). Zero when the portfolio is flat or up."
+            />
           </span>
         </p>
       </div>
@@ -96,7 +101,13 @@ export function KPISection({
       {/* 3. Gross Loss vs Natural Cushion */}
       <div className="rounded-xl border border-borderSubtle bg-panel p-4">
         <div className="mb-2 flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-slate-400">
-          <span>Loss vs. Cushion</span>
+          <span className="inline-flex items-center gap-1">
+            Loss vs. Cushion
+            <HelpTooltip
+              label="Natural Cushion"
+              text="Sum of all positive holding gains under this scenario that offset losses elsewhere in your portfolio."
+            />
+          </span>
         </div>
         <div className="flex items-baseline justify-between gap-2 font-mono text-sm font-semibold tabular-nums">
           <span className="text-drawdown">

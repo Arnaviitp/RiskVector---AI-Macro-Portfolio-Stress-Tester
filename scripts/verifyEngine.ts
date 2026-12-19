@@ -30,6 +30,12 @@ import {
   formatSignedINR,
   roundHalfAway,
 } from "../lib/format";
+import {
+  INDIAN_ASSETS,
+  STARTER_PORTFOLIOS,
+  lookupIndianAsset,
+  searchIndianAssets,
+} from "../lib/indianAssets";
 import { InMemoryRateLimiter } from "../lib/rateLimit";
 import { decodeShareState, encodeShareState } from "../lib/shareLink";
 import { SECTORS, type Holding, type Sector } from "../lib/types";
@@ -648,6 +654,64 @@ test("Audit: Share link encodes/decodes valid state and rejects invalid payloads
   assert.equal(decoded.factors.crudePct, 35);
   assert.equal(decodeShareState("not-valid-base64!!!"), null);
   assert.equal(decodeShareState("a".repeat(5000)), null);
+});
+
+// UX Upgrade tests — Rounding values, non-contradictory HHI wording, Indian assets dictionary
+test("UX Upgrade: Half-away rounding values, HHI wording, and hedge action format", () => {
+  assert.equal(formatPct(-7.45, 2), "-7.45%");
+  assert.equal(formatPct(3.865, 2, false), "3.87%");
+  assert.equal(formatPct(12.065, 2, false), "12.07%");
+  assert.equal(formatSignedINR(0), "₹0");
+
+  const res = runStressTest(
+    DEFAULT_PORTFOLIO,
+    PRESET_SCENARIOS[0]!.factors,
+    PRESET_SCENARIOS[0]!.label
+  );
+  const insight = buildFallbackInsight(res);
+  assert.ok(
+    insight.concentrationAlert.includes(
+      "Elevated single-sector weight in Banking & IT (30.00% each)"
+    ),
+    `Unexpected concentration alert: ${insight.concentrationAlert}`
+  );
+  assert.ok(
+    insight.concentrationAlert.includes("2,400/10,000 (Moderate)"),
+    `Expected comma-formatted HHI concentration: ${insight.concentrationAlert}`
+  );
+  assert.ok(
+    !insight.concentrationAlert.toLowerCase().includes("diversity"),
+    "Must not call HHI a diversity score"
+  );
+  assert.ok(
+    !insight.concentrationAlert.includes("High concentration"),
+    "Must not contradict Moderate HHI band with High concentration"
+  );
+  assert.ok(
+    insight.hedges[0]!.action.includes("Move ₹") &&
+      insight.hedges[0]!.action.includes("→") &&
+      insight.hedges[0]!.action.includes("of total portfolio"),
+    `Unexpected hedge action format: ${insight.hedges[0]!.action}`
+  );
+});
+
+test("UX Upgrade: Indian asset autocomplete maps major stocks & Upstream/Downstream Energy", () => {
+  assert.ok(
+    INDIAN_ASSETS.length >= 60,
+    `Expected 60+ assets, got ${INDIAN_ASSETS.length}`
+  );
+  assert.equal(lookupIndianAsset("HDFC Bank")?.sector, "Banking");
+  assert.equal(lookupIndianAsset("Reliance")?.sector, "Upstream Energy");
+  assert.equal(lookupIndianAsset("ONGC")?.sector, "Upstream Energy");
+  assert.equal(lookupIndianAsset("BPCL")?.sector, "Downstream Energy");
+  assert.equal(lookupIndianAsset("Asian Paints")?.sector, "Paints");
+  assert.equal(lookupIndianAsset("GoldBees")?.sector, "Gold");
+  assert.ok(searchIndianAssets("gold").some((a) => a.sector === "Gold"));
+  assert.equal(STARTER_PORTFOLIOS.length, 3);
+  for (const starter of STARTER_PORTFOLIOS) {
+    const sum = starter.holdings.reduce((s, h) => s + h.valueINR, 0);
+    assert.equal(sum, 1_000_000, `${starter.label} must sum to ₹10,00,000`);
+  }
 });
 
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY.`);

@@ -43,12 +43,12 @@ export const DEFAULT_PORTFOLIO: Holding[] = [
 export const PRESET_SCENARIOS: readonly PresetScenario[] = [
   {
     id: "crude-spike",
-    name: "Crude Oil Spike",
-    label: "Crude Oil Hits $95/bbl",
+    name: "Oil Price Spike",
+    label: "Oil Price Spike (Brent +25%)",
     shortTag: "Brent +25%",
-    subtitle: "Brent +25% · Illustrative $76 → $95/bbl assumption",
+    subtitle: "Illustrative $76 → $95/bbl assumption",
     description:
-      "Hypothetical oil-shock scenario (Brent +25%, illustrative $76 to $95/bbl assumption) paired with mild tightening, INR softness, and equity risk aversion.",
+      "Hypothetical oil-shock scenario (Brent +25%, illustrative $76 → $95/bbl assumption) paired with mild tightening (+25 bps), INR softness (+2.50%), and equity risk aversion (-5.00%).",
     factors: {
       crudePct: 25,
       rateBps: 25,
@@ -58,9 +58,10 @@ export const PRESET_SCENARIOS: readonly PresetScenario[] = [
   },
   {
     id: "rbi-hike",
-    name: "RBI Emergency Rate Hike",
-    label: "RBI Emergency Rate Hike (+50 bps)",
+    name: "RBI Rate Hike",
+    label: "RBI Rate Hike (+50 bps)",
     shortTag: "Repo +50 bps",
+    subtitle: "+0.50% policy rate jump",
     description:
       "Hypothetical unexpected +50 bps domestic policy tightening with slight rupee firmness and modest equity pressure.",
     factors: {
@@ -72,9 +73,10 @@ export const PRESET_SCENARIOS: readonly PresetScenario[] = [
   },
   {
     id: "inr-depreciation",
-    name: "INR Depreciation",
-    label: "INR Depreciation (+3.0%)",
+    name: "Rupee Falls",
+    label: "Rupee Falls (USD/INR +3%)",
     shortTag: "USD/INR +3%",
+    subtitle: "Rupee weakens vs. US Dollar",
     description:
       "Hypothetical 3% rupee weakening against USD alongside modest crude firmness and mild global risk-off pressure.",
     factors: {
@@ -86,9 +88,10 @@ export const PRESET_SCENARIOS: readonly PresetScenario[] = [
   },
   {
     id: "global-risk-off",
-    name: "Global Tech & Risk-Off Crash",
-    label: "Global Tech & Risk-Off Crash (-15%)",
+    name: "Global Market Crash",
+    label: "Global Market Crash (-15%)",
     shortTag: "Global -15%",
+    subtitle: "Broad equity risk-off sell-off",
     description:
       "Hypothetical sharp global equity sell-off with lower crude demand expectations, slight policy easing, and defensive INR pressure.",
     factors: {
@@ -100,9 +103,10 @@ export const PRESET_SCENARIOS: readonly PresetScenario[] = [
   },
   {
     id: "red-sea-hormuz",
-    name: "Red Sea / Hormuz Supply Squeeze",
-    label: "Red Sea / Hormuz Supply Squeeze",
-    shortTag: "Crude +35% / Risk-Off",
+    name: "Shipping Crisis",
+    label: "Shipping Crisis (Crude +35%)",
+    shortTag: "Crude +35%",
+    subtitle: "Supply squeeze & global risk-off",
     description:
       "Hypothetical maritime energy choke-point stress combining a sharp +35% crude jump, INR weakness, modest rate pressure, and -10% global equity drop.",
     factors: {

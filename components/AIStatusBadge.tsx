@@ -17,30 +17,30 @@ interface AIStatusMeta {
 
 export const AI_STATUS_META: Record<AIStatusState, AIStatusMeta> = {
   ai_ready_preview: {
-    label: "AI Ready · Preview Shown",
+    label: "Quick Preview",
     className: "border-ai/40 bg-ai/10 text-ai",
     title:
-      "Gemini is configured. Showing deterministic baseline preview until you click Analyze with AI.",
+      "Showing instant deterministic math. Click Run AI Check for live Gemini commentary.",
   },
   ai_loading: {
-    label: "Analyzing with Gemini…",
+    label: "Analyzing…",
     className: "border-ai/50 bg-ai/15 text-cyan-200",
-    title: "Requesting structured risk diagnostics from Gemini.",
+    title: "Translating event and generating structured risk commentary.",
   },
   ai_live_fresh: {
-    label: "Live Gemini AI · Fresh",
+    label: "AI Analyzed",
     className: "border-cushion/45 bg-cushion/10 text-cushion",
     title:
-      "Diagnostic commentary returned from Gemini and matches your current portfolio and macro sliders.",
+      "Gemini AI commentary matches your current portfolio and scenario.",
   },
   ai_live_stale: {
-    label: "AI Outdated · Re-analyze",
+    label: "Outdated · Re-run",
     className: "border-warn/50 bg-warn/10 text-warn",
     title:
-      "Portfolio holdings, macro factors, or matrix coefficients changed since the last Gemini run.",
+      "Portfolio or scenario changed since the last AI check. Click Run AI Check to refresh.",
   },
   offline_fallback: {
-    label: "Offline Fallback",
+    label: "Offline Mode",
     className: "border-warn/40 bg-warn/10 text-warn",
     title:
       "Running deterministic rule-based diagnostics (API key missing, timeout, rate limit, or error).",

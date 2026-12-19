@@ -9,6 +9,7 @@ import type {
   Sector,
   SectorImpact,
 } from "@/lib/types";
+import { HelpTooltip } from "./HelpTooltip";
 
 interface SectorAllocationChartProps {
   sectorImpacts: SectorImpact[];
@@ -86,7 +87,7 @@ export function SectorAllocationChart({
   const srSummary =
     sectorImpacts.length === 0
       ? "No sectors allocated."
-      : `Sector allocation led by ${leaderSummary}. Top-2 combined weight is ${formatPct(topTwoWeightPct, 2, false)}. HHI diversity score is ${hhi} out of 10,000 (${hhiLevel} concentration).`;
+      : `Sector allocation led by ${leaderSummary}. Top-2 combined weight is ${formatPct(topTwoWeightPct, 2, false)}. HHI concentration is ${hhi.toLocaleString("en-IN")} out of 10,000 (${hhiLevel}).`;
 
   return (
     <section
@@ -130,11 +131,15 @@ export function SectorAllocationChart({
             </span>
           </div>
           <div className="rounded-lg border border-borderSubtle bg-bg/60 px-2.5 py-1.5">
-            <span className="block text-[9px] uppercase tracking-wider text-slate-500">
-              HHI Diversity (0–10,000)
+            <span className="inline-flex items-center gap-1 text-[9px] uppercase tracking-wider text-slate-500">
+              <span>HHI Concentration (0–10,000)</span>
+              <HelpTooltip
+                label="HHI Concentration"
+                text="Lower = more diverse (10,000 = 100% in one sector). Under 1,500 is Low, 1,500–2,499 Moderate, 2,500+ High."
+              />
             </span>
             <span
-              className={`font-mono font-semibold tabular-nums ${
+              className={`block font-mono font-semibold tabular-nums ${
                 hhiLevel === "High"
                   ? "text-drawdown"
                   : hhiLevel === "Moderate"
