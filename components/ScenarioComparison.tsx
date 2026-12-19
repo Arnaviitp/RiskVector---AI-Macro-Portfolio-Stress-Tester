@@ -1,0 +1,170 @@
+"use client";
+
+import { useMemo } from "react";
+import { Layers } from "lucide-react";
+import { computeHeuristicRiskScore, scoreToRiskLevel } from "@/lib/fallback";
+import { formatINR, formatPct, formatSignedINR } from "@/lib/format";
+import { PRESET_SCENARIOS, factorsMatch } from "@/lib/scenarios";
+import { runStressTest } from "@/lib/stressEngine";
+import type {
+  Holding,
+  MacroShockFactors,
+  PresetScenario,
+  RiskLevel,
+  SensitivityMatrix,
+} from "@/lib/types";
+
+interface ScenarioComparisonProps {
+  holdings: Holding[];
+  matrix: SensitivityMatrix;
+  activeFactors: MacroShockFactors;
+  onSelectPreset: (preset: PresetScenario) => void;
+}
+
+const RISK_BADGE: Record<RiskLevel, string> = {
+  Low: "border-cushion/40 bg-cushion/10 text-cushion",
+  Moderate: "border-ai/40 bg-ai/10 text-ai",
+  High: "border-warn/40 bg-warn/10 text-warn",
+  Severe: "border-drawdown/40 bg-drawdown/10 text-drawdown",
+};
+
+export function ScenarioComparison({
+  holdings,
+  matrix,
+  activeFactors,
+  onSelectPreset,
+}: ScenarioComparisonProps) {
+  const rows = useMemo(
+    () =>
+      PRESET_SCENARIOS.map((preset) => {
+        const res = runStressTest(holdings, preset.factors, preset.label, matrix);
+        const riskScore = computeHeuristicRiskScore(res);
+        return {
+          preset,
+          result: res,
+          riskScore,
+          riskLevel: scoreToRiskLevel(riskScore),
+          isActive: factorsMatch(activeFactors, preset.factors),
+        };
+      }),
+    [holdings, matrix, activeFactors]
+  );
+
+  if (holdings.length === 0) return null;
+
+  return (
+    <section
+      aria-labelledby="scenario-comparison-heading"
+      className="rounded-xl border border-borderSubtle bg-panel p-4"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Layers className="h-4 w-4 text-ai" aria-hidden="true" />
+          <div>
+            <h2
+              id="scenario-comparison-heading"
+              className="text-sm font-semibold text-white"
+            >
+              Multi-Scenario Comparison Matrix
+            </h2>
+            <p className="text-xs text-slate-400">
+              All 5 preset shocks evaluated against your current portfolio —
+              click any row to load
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border border-borderSubtle">
+        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-borderSubtle bg-bg/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <th className="px-3 py-2">Scenario</th>
+              <th className="px-3 py-2 text-right">Net Impact</th>
+              <th className="px-3 py-2 text-right">Drawdown</th>
+              <th className="px-3 py-2 text-right">Cushion</th>
+              <th className="px-3 py-2">Worst Holding</th>
+              <th className="px-3 py-2 text-right">Risk Score</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borderSubtle/70">
+            {rows.map(({ preset, result, riskScore, riskLevel, isActive }) => {
+              const isNeg = result.totalChangeINR < 0;
+              const isPos = result.totalChangeINR > 0;
+              return (
+                <tr
+                  key={preset.id}
+                  onClick={() => onSelectPreset(preset)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectPreset(preset);
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Load scenario ${preset.name}`}
+                  className={`cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ai ${
+                    isActive
+                      ? "bg-ai/10 text-white"
+                      : "bg-panel text-slate-200 hover:bg-panelAlt/70"
+                  }`}
+                >
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          isActive ? "bg-ai" : "bg-slate-600"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium">{preset.name}</span>
+                    </div>
+                  </td>
+                  <td
+                    className={`px-3 py-2.5 text-right font-mono font-semibold tabular-nums ${
+                      isNeg
+                        ? "text-drawdown"
+                        : isPos
+                          ? "text-cushion"
+                          : "text-slate-300"
+                    }`}
+                  >
+                    {formatSignedINR(result.totalChangeINR)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums">
+                    {formatPct(result.drawdownPct, 2)}
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-mono text-emerald-300/90 tabular-nums">
+                    +{formatINR(result.cushionINR)}
+                  </td>
+                  <td className="px-3 py-2.5 text-slate-300">
+                    {result.worstHolding ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="max-w-[120px] truncate">
+                          {result.worstHolding.name}
+                        </span>
+                        <span className="font-mono text-[11px] text-rose-300 tabular-nums">
+                          ({formatSignedINR(result.worstHolding.changeINR)})
+                        </span>
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5 text-right">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${RISK_BADGE[riskLevel]}`}
+                    >
+                      {riskScore} · {riskLevel}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
