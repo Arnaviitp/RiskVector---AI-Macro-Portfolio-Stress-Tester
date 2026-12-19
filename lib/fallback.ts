@@ -505,8 +505,11 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
     "sell-off",
     "selloff",
     "global equities",
+    "global market",
     "tech decline",
     "risk-off",
+    "tariff",
+    "sanction",
     "nasdaq",
     "s&p",
     "fed",
@@ -553,7 +556,7 @@ export function parseScenarioFallback(prompt: string): ParseScenarioResponse {
         : `${cleanPrompt.slice(0, 49).trimEnd()}...`;
   } else {
     notes.push(
-      "No known macro keywords matched; factors were left at conservative 0 baselines. Adjust sliders directly or configure Gemini AI for richer parsing."
+      "No known macro keywords matched, so factors stayed at conservative 0 baselines. Adjust the sliders directly or try terms like oil, RBI rate, rupee, tariffs, or global crash"
     );
   }
 

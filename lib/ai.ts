@@ -22,7 +22,8 @@ import {
 export const GEMINI_TIMEOUT_MS = 8000;
 // Default active model (gemini-2.5-flash is auto-routed / deprecated as of Dec 2026)
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-const FALLBACK_GEMINI_MODEL = "gemini-4-hydrogen";
+// Fast, healthy secondary model (gemini-4-hydrogen intermittently returns 503/timeouts)
+const FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 export function getGeminiModel(): string {
   const override = process.env.GEMINI_MODEL?.trim();

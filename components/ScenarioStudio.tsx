@@ -361,6 +361,11 @@ export function ScenarioStudio({
               </span>
             </div>
             <p className="text-slate-400">{lastParsed.assumptionsSummary}</p>
+            {lastParsed.source === "fallback" && lastParsed.fallbackReason && (
+              <p className="mt-1 text-[10px] text-amber-300/90">
+                Reason: {lastParsed.fallbackReason}
+              </p>
+            )}
           </div>
         )}
       </form>

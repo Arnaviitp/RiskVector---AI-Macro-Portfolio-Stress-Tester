@@ -202,7 +202,7 @@ export const parsedScenarioOutputSchema = z
   .object({
     scenarioLabel: z.string().trim().min(3).max(80),
     factors: macroFactorsSchema,
-    assumptionsSummary: z.string().trim().min(10).max(400),
+    assumptionsSummary: z.string().trim().min(10).max(600),
   })
   .strict();
 
