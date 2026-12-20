@@ -26,12 +26,15 @@ interface ScenarioStudioProps {
   stepLabel?: string;
   factors: MacroShockFactors;
   scenarioLabel: string;
+  customText: string;
+  customTextError: string | null;
   defaultSlidersOpen: boolean;
   isBusy: boolean;
   busyLabel: string | null;
   isStale: boolean;
   canAnalyze: boolean;
   lastParsed: ParseScenarioResponse | null;
+  onChangeCustomText: (text: string) => void;
   onSelectPreset: (preset: PresetScenario) => void;
   onChangeFactor: (key: keyof MacroShockFactors, value: number) => void;
   onResetFactors: () => void;
@@ -59,6 +62,15 @@ interface SpeechRecognitionLike {
   onresult: ((event: SpeechRecognitionEventLike) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+declare global {
+  interface Window {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  }
 }
 
 const SLIDER_META: Array<{
@@ -109,18 +121,20 @@ export function ScenarioStudio({
   stepLabel,
   factors,
   scenarioLabel,
+  customText,
+  customTextError,
   defaultSlidersOpen,
   isBusy,
   busyLabel,
   isStale,
   canAnalyze,
   lastParsed,
+  onChangeCustomText,
   onSelectPreset,
   onChangeFactor,
   onResetFactors,
   onRunAICheck,
 }: ScenarioStudioProps) {
-  const [customText, setCustomText] = useState("");
   const [slidersOpen, setSlidersOpen] = useState(defaultSlidersOpen);
 
   useEffect(() => {
@@ -164,8 +178,10 @@ export function ScenarioStudio({
       rec.onresult = (event) => {
         const transcript = event.results[0]?.[0]?.transcript?.trim();
         if (transcript) {
-          setCustomText((prev) =>
-            prev.trim().length > 0 ? `${prev.trim()} ${transcript}` : transcript
+          onChangeCustomText(
+            customText.trim().length > 0
+              ? `${customText.trim()} ${transcript}`
+              : transcript
           );
         }
       };
@@ -222,7 +238,7 @@ export function ScenarioStudio({
               key={preset.id}
               type="button"
               onClick={() => {
-                setCustomText("");
+                onChangeCustomText("");
                 onSelectPreset(preset);
               }}
               aria-pressed={isActive}
@@ -287,7 +303,7 @@ export function ScenarioStudio({
                 type="button"
                 onClick={toggleVoice}
                 aria-label={listening ? "Stop voice input" : "Start voice input"}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded border transition ${
+                className={`inline-flex h-10 w-10 items-center justify-center rounded border transition sm:h-8 sm:w-8 ${
                   listening
                     ? "border-drawdown bg-drawdown/20 text-drawdown"
                     : "border-borderSubtle bg-bg text-slate-300 hover:border-ai/60 hover:text-ai"
@@ -308,10 +324,21 @@ export function ScenarioStudio({
           rows={2}
           maxLength={500}
           value={customText}
-          onChange={(e) => setCustomText(e.target.value)}
+          onChange={(e) => onChangeCustomText(e.target.value)}
           placeholder="Or describe any event (e.g., What if war pushes crude oil up 30%?)"
-          className="w-full resize-none rounded-lg border border-borderSubtle bg-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className={`w-full resize-none rounded-lg border bg-bg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+            customTextError
+              ? "border-drawdown focus:border-drawdown"
+              : "border-borderSubtle focus:border-ai"
+          }`}
         />
+
+        {customTextError && (
+          <p role="alert" className="flex items-center gap-1.5 text-[11px] text-rose-300">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-drawdown" aria-hidden="true" />
+            {customTextError}
+          </p>
+        )}
 
         {micError && (
           <p role="alert" className="flex items-center gap-1.5 text-[11px] text-warn">

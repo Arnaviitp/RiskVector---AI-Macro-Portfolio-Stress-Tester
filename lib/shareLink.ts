@@ -1,10 +1,68 @@
-import type { Holding, MacroShockFactors } from "./types";
+import {
+  DEFAULT_SENSITIVITY_MATRIX,
+  cloneSensitivityMatrix,
+} from "./stressEngine";
+import {
+  SECTORS,
+  type Holding,
+  type MacroShockFactors,
+  type Sector,
+  type SectorSensitivity,
+  type SensitivityMatrix,
+} from "./types";
 import { MAX_SHARE_PAYLOAD_CHARS, sharePayloadSchema } from "./validation";
+
+export type MatrixDiff = Partial<Record<Sector, Partial<SectorSensitivity>>>;
 
 export interface SharedState {
   holdings: Holding[];
   factors: MacroShockFactors;
   scenarioLabel: string;
+  customMatrix?: SensitivityMatrix;
+}
+
+const COEFF_KEYS: Array<keyof SectorSensitivity> = [
+  "crudePer10Pct",
+  "ratePer50Bps",
+  "inrPer1Pct",
+  "globalPer10PctDrop",
+];
+
+function computeMatrixDiff(matrix: SensitivityMatrix): MatrixDiff | undefined {
+  const diff: MatrixDiff = {};
+  let hasAny = false;
+  for (const sector of SECTORS) {
+    const row = matrix[sector];
+    const base = DEFAULT_SENSITIVITY_MATRIX[sector];
+    const rowDiff: Partial<SectorSensitivity> = {};
+    let rowHasDiff = false;
+    for (const key of COEFF_KEYS) {
+      if (Math.abs(row[key] - base[key]) > 1e-6) {
+        rowDiff[key] = row[key];
+        rowHasDiff = true;
+      }
+    }
+    if (rowHasDiff) {
+      diff[sector] = rowDiff;
+      hasAny = true;
+    }
+  }
+  return hasAny ? diff : undefined;
+}
+
+function applyMatrixDiff(diff: MatrixDiff): SensitivityMatrix {
+  const matrix = cloneSensitivityMatrix(DEFAULT_SENSITIVITY_MATRIX);
+  for (const sector of SECTORS) {
+    const rowDiff = diff[sector];
+    if (!rowDiff) continue;
+    for (const key of COEFF_KEYS) {
+      const val = rowDiff[key];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        matrix[sector][key] = val;
+      }
+    }
+  }
+  return matrix;
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -42,6 +100,9 @@ function base64UrlToBytes(b64url: string): Uint8Array | null {
 
 export function encodeShareState(state: SharedState): string | null {
   try {
+    const matrixDiff = state.customMatrix
+      ? computeMatrixDiff(state.customMatrix)
+      : undefined;
     const validated = sharePayloadSchema.safeParse({
       holdings: state.holdings.map((h) => ({
         id: h.id,
@@ -52,6 +113,7 @@ export function encodeShareState(state: SharedState): string | null {
       })),
       factors: state.factors,
       scenarioLabel: state.scenarioLabel,
+      ...(matrixDiff ? { matrixDiff } : {}),
     });
     if (!validated.success) return null;
 
@@ -74,7 +136,14 @@ export function decodeShareState(encoded: string): SharedState | null {
     const raw: unknown = JSON.parse(json);
     const validated = sharePayloadSchema.safeParse(raw);
     if (!validated.success) return null;
-    return validated.data;
+    return {
+      holdings: validated.data.holdings,
+      factors: validated.data.factors,
+      scenarioLabel: validated.data.scenarioLabel,
+      ...(validated.data.matrixDiff
+        ? { customMatrix: applyMatrixDiff(validated.data.matrixDiff) }
+        : {}),
+    };
   } catch {
     return null;
   }

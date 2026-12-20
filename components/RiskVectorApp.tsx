@@ -65,6 +65,7 @@ import { AIDiagnosis } from "./AIDiagnosis";
 import { AuditDrawer } from "./AuditDrawer";
 import { AuditTable } from "./AuditTable";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { FactorBreakdownCard } from "./FactorBreakdownCard";
 import { Header } from "./Header";
 import { HedgeComparison } from "./HedgeComparison";
 import { HeroVerdict } from "./HeroVerdict";
@@ -149,12 +150,31 @@ export function RiskVectorApp({
   const [auditOpen, setAuditOpen] = useState(false);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [hasPortfolioErrors, setHasPortfolioErrors] = useState(false);
+  const [customEventText, setCustomEventText] = useState("");
+  const [customTextError, setCustomTextError] = useState<string | null>(null);
   const [liveStatusMsg, setLiveStatusMsg] = useState("");
   const [shareCopied, setShareCopied] = useState(false);
   const [showStickyRibbon, setShowStickyRibbon] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(86);
 
   const hydratedRef = useRef(false);
   const resultSentinelRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Measure sticky header height dynamically so desktop ribbon never overlaps
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 0) setHeaderHeight(h);
+    };
+    updateHeight();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewMode]);
 
   // Client-only hydration: ?s= share link > localStorage, default Simple View
   useEffect(() => {
@@ -171,9 +191,12 @@ export function RiskVectorApp({
         setHoldings(decoded.holdings);
         setFactors(decoded.factors);
         setScenarioLabel(decoded.scenarioLabel);
+        if (decoded.customMatrix) {
+          setMatrix(decoded.customMatrix);
+        }
         loadedFromShare = true;
         setLiveStatusMsg(
-          `Loaded shared scenario "${decoded.scenarioLabel}" with ${decoded.holdings.length} holdings.`
+          `Loaded shared scenario "${decoded.scenarioLabel}" with ${decoded.holdings.length} holdings${decoded.customMatrix ? " and custom beta matrix" : ""}.`
         );
       }
     }
@@ -186,7 +209,7 @@ export function RiskVectorApp({
     }
 
     const savedMatrix = loadPersistedMatrix();
-    if (savedMatrix) setMatrix(savedMatrix);
+    if (savedMatrix && !loadedFromShare) setMatrix(savedMatrix);
 
     const savedRuns = loadRunHistory();
     if (savedRuns.length > 0) setRunHistory(savedRuns);
@@ -388,6 +411,11 @@ export function RiskVectorApp({
     clearSimulation();
   };
 
+  const handleApplyMatrixPreset = (preset: SensitivityMatrix) => {
+    setMatrix(cloneSensitivityMatrix(preset));
+    clearSimulation();
+  };
+
   const handleClearLocalData = () => {
     clearAllPersistedData();
     setHoldings(DEFAULT_PORTFOLIO.map((h) => ({ ...h })));
@@ -396,6 +424,8 @@ export function RiskVectorApp({
     setMatrix(cloneSensitivityMatrix(DEFAULT_SENSITIVITY_MATRIX));
     setRunHistory([]);
     setLastParsed(null);
+    setCustomEventText("");
+    setCustomTextError(null);
     setViewMode("simple");
     setSimpleTab("overview");
     setWelcomeDismissed(false);
@@ -412,7 +442,12 @@ export function RiskVectorApp({
   };
 
   const handleShareLink = async () => {
-    const encoded = encodeShareState({ holdings, factors, scenarioLabel });
+    const encoded = encodeShareState({
+      holdings,
+      factors,
+      scenarioLabel,
+      ...(matrixModified ? { customMatrix: matrix } : {}),
+    });
     if (!encoded) {
       setAnalysisError(
         "Portfolio is too large or empty to encode into a shareable URL."
@@ -423,7 +458,11 @@ export function RiskVectorApp({
     try {
       await navigator.clipboard.writeText(url);
       setShareCopied(true);
-      setLiveStatusMsg("Copied shareable scenario link to clipboard.");
+      setLiveStatusMsg(
+        matrixModified
+          ? "Copied shareable scenario link including custom sensitivity matrix."
+          : "Copied shareable scenario link to clipboard."
+      );
       setTimeout(() => setShareCopied(false), 2200);
     } catch {
       window.history.replaceState({}, "", `?s=${encoded}`);
@@ -476,9 +515,21 @@ export function RiskVectorApp({
    *   (gracefully falling back to keyword parser), updates factors, then calls /api/stress-test.
    * - If empty, analyzes the currently active preset/sliders directly.
    */
-  const handleRunAICheck = async (customEventText = "") => {
+  const handleRunAICheck = async (eventTextOverride?: string) => {
     if (holdings.length === 0 || hasPortfolioErrors) return;
 
+    const effectiveText = (
+      eventTextOverride !== undefined ? eventTextOverride : customEventText
+    ).trim();
+
+    if (effectiveText.length > 0 && effectiveText.length < 3) {
+      setCustomTextError(
+        "Enter at least 3 characters or clear the box to analyze the active preset."
+      );
+      return;
+    }
+
+    setCustomTextError(null);
     const seq = ++requestSeqRef.current;
     setIsAnalyzing(true);
     setAnalysisError(null);
@@ -488,22 +539,21 @@ export function RiskVectorApp({
     let targetLabel = scenarioLabel;
 
     try {
-      const trimmed = customEventText.trim();
-      if (trimmed.length >= 3) {
+      if (effectiveText.length >= 3) {
         setBusyLabel("Translating event…");
         let parsed: ParseScenarioResponse;
         try {
           const pRes = await fetch("/api/parse-scenario", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt: trimmed }),
+            body: JSON.stringify({ prompt: effectiveText }),
           });
           if (!pRes.ok) {
             throw new Error(`Parser returned status ${pRes.status}.`);
           }
           parsed = (await pRes.json()) as ParseScenarioResponse;
         } catch {
-          parsed = parseScenarioFallback(trimmed);
+          parsed = parseScenarioFallback(effectiveText);
           parsed.fallbackReason =
             "Network unavailable; used local offline keyword parser.";
         }
@@ -645,6 +695,7 @@ export function RiskVectorApp({
       </div>
 
       <Header
+        ref={headerRef}
         viewMode={viewMode}
         onChangeViewMode={handleChangeViewMode}
         aiStatus={aiStatus}
@@ -655,20 +706,25 @@ export function RiskVectorApp({
         onOpenMethodology={() => setMethodologyOpen(true)}
       />
 
-      {/* Sticky Compact Summary Ribbon */}
+      {/* Sticky Compact Summary Ribbon — docked under header on desktop, bottom bar on mobile */}
       {showStickyRibbon && (
         <div
           role="region"
           aria-label="Compact scenario summary"
-          className="no-print sticky top-[86px] z-20 border-b border-borderSubtle bg-panel/95 backdrop-blur-sm sm:top-[82px]"
+          style={
+            {
+              "--rv-header-h": `${Math.ceil(headerHeight)}px`,
+            } as React.CSSProperties
+          }
+          className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-borderSubtle bg-panel/95 backdrop-blur-sm lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-[var(--rv-header-h)] lg:border-b lg:border-t-0"
         >
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="max-w-[200px] truncate font-semibold text-white">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2 text-xs sm:px-6">
+            <div className="flex min-w-0 items-center gap-x-3 gap-y-0.5">
+              <span className="max-w-[130px] truncate font-semibold text-white sm:max-w-[220px]">
                 {scenarioLabel}
               </span>
               <span
-                className={`font-mono font-semibold tabular-nums ${
+                className={`shrink-0 font-mono font-semibold tabular-nums ${
                   liveMath.totalChangeINR < 0
                     ? "text-drawdown"
                     : liveMath.totalChangeINR > 0
@@ -678,16 +734,16 @@ export function RiskVectorApp({
               >
                 {formatSignedINR(liveMath.totalChangeINR)}
               </span>
-              <span className="font-mono text-slate-300 tabular-nums">
+              <span className="hidden font-mono text-slate-300 tabular-nums sm:inline">
                 DD {formatPct(liveMath.drawdownPct, 2, false)}
               </span>
             </div>
 
             <button
               type="button"
-              onClick={() => handleRunAICheck("")}
+              onClick={() => handleRunAICheck()}
               disabled={isAnalyzing || holdings.length === 0 || hasPortfolioErrors}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-md border border-ai/60 bg-ai/15 px-3 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-ai/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md border border-ai/60 bg-ai/15 px-3 py-1 text-[11px] font-semibold text-cyan-100 transition hover:bg-ai/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50 sm:min-h-[34px]"
             >
               {isAnalyzing ? (
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -712,7 +768,7 @@ export function RiskVectorApp({
               type="button"
               onClick={handleDismissWelcome}
               aria-label="Dismiss welcome message"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-panel hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-panel hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -762,13 +818,22 @@ export function RiskVectorApp({
               }
               factors={factors}
               scenarioLabel={scenarioLabel}
+              customText={customEventText}
+              customTextError={customTextError}
               defaultSlidersOpen={!isSimple}
               isBusy={isAnalyzing}
               busyLabel={busyLabel}
               isStale={isStale}
               canAnalyze={holdings.length > 0 && !hasPortfolioErrors}
               lastParsed={lastParsed}
-              onSelectPreset={(p) => handleSelectPreset(p, false)}
+              onChangeCustomText={(text) => {
+                setCustomEventText(text);
+                if (customTextError) setCustomTextError(null);
+              }}
+              onSelectPreset={(p) => {
+                setCustomTextError(null);
+                handleSelectPreset(p, false);
+              }}
               onChangeFactor={handleChangeFactor}
               onResetFactors={handleResetFactors}
               onRunAICheck={handleRunAICheck}
@@ -810,13 +875,25 @@ export function RiskVectorApp({
                 <div
                   role="tablist"
                   aria-label="Result sections"
-                  className="no-print relative z-10 flex gap-1 overflow-x-auto rounded-xl border border-borderSubtle bg-panel p-1"
+                  className="no-print relative z-10 grid grid-cols-3 gap-1 rounded-xl border border-borderSubtle bg-panel p-1"
                 >
                   {(
                     [
-                      { id: "overview", label: "Overview & Fixes" },
-                      { id: "compare", label: "Compare All 5 Crises" },
-                      { id: "audit", label: "Full Audit & Sectors" },
+                      {
+                        id: "overview",
+                        short: "Overview",
+                        label: "Overview & Fixes",
+                      },
+                      {
+                        id: "compare",
+                        short: "Compare (5)",
+                        label: "Compare All 5 Crises",
+                      },
+                      {
+                        id: "audit",
+                        short: "Audit",
+                        label: "Full Audit & Sectors",
+                      },
                     ] as const
                   ).map((tab) => {
                     const active = simpleTab === tab.id;
@@ -827,13 +904,14 @@ export function RiskVectorApp({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setSimpleTab(tab.id)}
-                        className={`min-h-[40px] flex-1 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                        className={`min-h-[42px] whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:px-3 ${
                           active
                             ? "bg-ai/20 text-white"
                             : "text-slate-400 hover:bg-panelAlt hover:text-slate-200"
                         }`}
                       >
-                        {tab.label}
+                        <span className="sm:hidden">{tab.short}</span>
+                        <span className="hidden sm:inline">{tab.label}</span>
                       </button>
                     );
                   })}
@@ -862,6 +940,9 @@ export function RiskVectorApp({
                           <span>{simulationError}</span>
                         </div>
                       )}
+                      <ErrorBoundary label="Factor Risk Attribution">
+                        <FactorBreakdownCard result={liveMath} />
+                      </ErrorBoundary>
                       <ErrorBoundary label="Per-Holding Impact Chart">
                         <ImpactChart breakdown={liveMath.breakdown} />
                       </ErrorBoundary>
@@ -931,6 +1012,7 @@ export function RiskVectorApp({
                     riskLevel={displayedRiskLevel}
                     isStale={isStale}
                   />
+                  <FactorBreakdownCard result={liveMath} />
                   <SectorAllocationChart
                     sectorImpacts={liveMath.sectorImpacts}
                     largestSectors={liveMath.largestSectors}
@@ -995,6 +1077,10 @@ export function RiskVectorApp({
                   </div>
                 )}
 
+                <ErrorBoundary label="Factor Risk Attribution">
+                  <FactorBreakdownCard result={liveMath} />
+                </ErrorBoundary>
+
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   <ErrorBoundary label="Per-Holding Impact Chart">
                     <ImpactChart breakdown={liveMath.breakdown} />
@@ -1053,7 +1139,7 @@ export function RiskVectorApp({
         </div>
       </main>
 
-      <footer className="mt-8 border-t border-borderSubtle bg-panel/40">
+      <footer className="mt-8 border-t border-borderSubtle bg-panel/40 pb-20 lg:pb-0">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-4 py-4 text-center text-[11px] text-slate-500 sm:flex-row sm:px-6 sm:text-left">
           <p>
             <strong className="font-semibold text-slate-300">
@@ -1068,7 +1154,7 @@ export function RiskVectorApp({
             <button
               type="button"
               onClick={() => setAuditOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-medium text-slate-300 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="inline-flex min-h-[40px] items-center gap-1 text-[11px] font-medium text-slate-300 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:min-h-[34px]"
             >
               <Calculator className="h-3.5 w-3.5 text-ai" aria-hidden="true" />
               Audit Math &amp; Matrix
@@ -1076,7 +1162,7 @@ export function RiskVectorApp({
             <button
               type="button"
               onClick={() => setMethodologyOpen(true)}
-              className="inline-flex min-h-[36px] items-center gap-1 text-[11px] font-medium text-ai transition hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="inline-flex min-h-[40px] items-center gap-1 text-[11px] font-medium text-ai transition hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:min-h-[34px]"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Methodology, Data &amp; Privacy
@@ -1090,6 +1176,7 @@ export function RiskVectorApp({
         matrix={matrix}
         matrixModified={matrixModified}
         onUpdateCoefficient={handleUpdateCoefficient}
+        onApplyMatrixPreset={handleApplyMatrixPreset}
         onResetMatrix={handleResetMatrix}
         onClose={() => setAuditOpen(false)}
       />

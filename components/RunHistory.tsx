@@ -35,7 +35,7 @@ export function RunHistory({
         <button
           type="button"
           onClick={onClearHistory}
-          className="inline-flex items-center gap-1 rounded-md border border-borderSubtle bg-bg px-2 py-1 text-[10px] font-medium text-slate-400 transition hover:border-drawdown/50 hover:text-drawdown"
+          className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-borderSubtle bg-bg px-2.5 py-1 text-[11px] font-medium text-slate-400 transition hover:border-drawdown/50 hover:text-drawdown focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:min-h-[28px] sm:px-2 sm:text-[10px]"
         >
           <Trash2 className="h-3 w-3" aria-hidden="true" />
           Clear

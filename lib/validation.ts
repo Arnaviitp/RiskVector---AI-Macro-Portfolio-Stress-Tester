@@ -206,6 +206,22 @@ export const parsedScenarioOutputSchema = z
   })
   .strict();
 
+const partialSensitivitySchema = z
+  .object({
+    crudePer10Pct: coefficientSchema.optional(),
+    ratePer50Bps: coefficientSchema.optional(),
+    inrPer1Pct: coefficientSchema.optional(),
+    globalPer10PctDrop: coefficientSchema.optional(),
+  })
+  .strict();
+
+const partialMatrixShape = {} as Record<Sector, z.ZodOptional<typeof partialSensitivitySchema>>;
+for (const sector of SECTORS) {
+  partialMatrixShape[sector] = partialSensitivitySchema.optional();
+}
+
+export const matrixDiffSchema = z.object(partialMatrixShape).strict();
+
 export const sharePayloadSchema = z
   .object({
     holdings: z
@@ -236,5 +252,6 @@ export const sharePayloadSchema = z
       }),
     factors: macroFactorsSchema,
     scenarioLabel: z.string().trim().min(1).max(120),
+    matrixDiff: matrixDiffSchema.optional(),
   })
   .strict();

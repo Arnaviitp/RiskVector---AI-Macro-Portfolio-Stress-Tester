@@ -48,6 +48,8 @@ export function PortfolioBuilder({
   const [newValue, setNewValue] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [sectorAutoFilled, setSectorAutoFilled] = useState<Sector | null>(null);
+  const [sectorManuallySet, setSectorManuallySet] = useState(false);
+  const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [csvFeedback, setCsvFeedback] = useState<{
     type: "error" | "success" | "warning";
@@ -94,6 +96,8 @@ export function PortfolioBuilder({
     setNewName(asset.name);
     setNewSector(asset.sector);
     setSectorAutoFilled(asset.sector);
+    setSectorManuallySet(false);
+    setSelectedNote(asset.note ?? null);
     setShowSuggestions(false);
     setFormError(null);
   };
@@ -102,11 +106,13 @@ export function PortfolioBuilder({
     setNewName(val);
     setShowSuggestions(true);
     const exact = lookupIndianAsset(val);
-    if (exact) {
+    if (exact && !sectorManuallySet) {
       setNewSector(exact.sector);
       setSectorAutoFilled(exact.sector);
-    } else if (sectorAutoFilled) {
+      setSelectedNote(exact.note ?? null);
+    } else if (!exact) {
       setSectorAutoFilled(null);
+      setSelectedNote(null);
     }
   };
 
@@ -137,19 +143,26 @@ export function PortfolioBuilder({
     }
 
     const matched = lookupIndianAsset(trimmedName);
+    const finalSector = sectorManuallySet
+      ? newSector
+      : matched
+        ? matched.sector
+        : newSector;
     const id = `holding-${Date.now().toString(36)}-${holdings.length + 1}`;
     onChangeHoldings([
       ...holdings,
       {
         id,
         name: trimmedName.slice(0, 100),
-        sector: matched && !sectorAutoFilled ? matched.sector : newSector,
+        sector: finalSector,
         valueINR: rounded,
       },
     ]);
     setNewName("");
     setNewValue("");
     setSectorAutoFilled(null);
+    setSectorManuallySet(false);
+    setSelectedNote(null);
     setShowSuggestions(false);
     setCsvFeedback(null);
   };
@@ -343,7 +356,7 @@ export function PortfolioBuilder({
             }}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-borderSubtle bg-panelAlt px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-borderSubtle bg-panelAlt px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:min-h-[36px]"
           >
             <span>Import / More</span>
             <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -435,7 +448,7 @@ export function PortfolioBuilder({
             key={preset.id}
             type="button"
             onClick={() => handleApplyStarter(preset.holdings)}
-            className="min-h-[34px] rounded-full border border-borderSubtle bg-bg/70 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-ai/60 hover:bg-ai/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-[40px] rounded-full border border-borderSubtle bg-bg/70 px-3 py-1 text-[11px] font-medium text-slate-300 transition hover:border-ai/60 hover:bg-ai/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:min-h-[32px]"
           >
             {preset.label}
           </button>
@@ -595,6 +608,7 @@ export function PortfolioBuilder({
                         </strong>{" "}
                         <span className="font-mono text-[10px] text-slate-500">
                           {asset.symbol} · {asset.kind}
+                          {asset.note ? " · Proxy" : ""}
                         </span>
                       </span>
                       <span className="shrink-0 rounded border border-ai/30 bg-ai/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
@@ -612,6 +626,8 @@ export function PortfolioBuilder({
             onChange={(e) => {
               setNewSector(e.target.value as Sector);
               setSectorAutoFilled(null);
+              setSectorManuallySet(true);
+              setSelectedNote(null);
             }}
             aria-label="New holding sector"
             className="min-h-[40px] w-full min-w-0 rounded-md border border-borderSubtle bg-bg px-2 py-1.5 text-xs text-slate-200 focus:border-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
@@ -642,10 +658,15 @@ export function PortfolioBuilder({
           </button>
         </div>
 
-        {sectorAutoFilled && (
+        {sectorAutoFilled && !sectorManuallySet && (
           <p className="mt-1.5 text-[10px] text-cyan-300">
-            Auto-mapped to <strong>{sectorAutoFilled}</strong> (override anytime
-            in dropdown).
+            Auto-mapped to <strong>{sectorAutoFilled}</strong>
+            {selectedNote ? ` — ${selectedNote}` : " (override anytime in dropdown)."}
+          </p>
+        )}
+        {sectorManuallySet && newName.trim().length > 0 && (
+          <p className="mt-1.5 text-[10px] text-slate-400">
+            Custom sector override: <strong className="text-slate-200">{newSector}</strong>
           </p>
         )}
 

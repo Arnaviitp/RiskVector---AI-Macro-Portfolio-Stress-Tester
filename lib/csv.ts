@@ -1,3 +1,4 @@
+import { roundHalfAway } from "./format";
 import { isSector } from "./stressEngine";
 import type { Holding, Sector, StressResult } from "./types";
 
@@ -42,17 +43,18 @@ export function exportAuditReportToCsv(result: StressResult): string {
   ];
   const header =
     "Holding,Sector,BeforeINR,WeightPct,ShockPct,CrudeContribPct,RateContribPct,INRContribPct,GlobalContribPct,ImpactINR,AfterINR,Clamped";
+  const fmt2 = (v: number) => roundHalfAway(v, 2).toFixed(2);
   const rows = result.breakdown.map((r) =>
     [
       sanitizeCsvCell(r.name),
       sanitizeCsvCell(r.sector),
       String(r.valueINR),
-      r.weightPct.toFixed(2),
-      r.clampedPctChange.toFixed(2),
-      r.contributions.crudePct.toFixed(2),
-      r.contributions.ratePct.toFixed(2),
-      r.contributions.inrPct.toFixed(2),
-      r.contributions.globalPct.toFixed(2),
+      fmt2(r.weightPct),
+      fmt2(r.clampedPctChange),
+      fmt2(r.contributions.crudePct),
+      fmt2(r.contributions.ratePct),
+      fmt2(r.contributions.inrPct),
+      fmt2(r.contributions.globalPct),
       String(r.changeINR),
       String(r.afterINR),
       r.wasClamped ? "YES" : "NO",
@@ -63,7 +65,7 @@ export function exportAuditReportToCsv(result: StressResult): string {
     "All",
     String(result.totalPortfolioINR),
     "100.00",
-    result.netImpactPct.toFixed(2),
+    fmt2(result.netImpactPct),
     "",
     "",
     "",

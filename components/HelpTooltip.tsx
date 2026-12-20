@@ -25,7 +25,7 @@ export function HelpTooltip({ label, text }: HelpTooltipProps) {
         onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-500 transition hover:text-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-slate-500 transition hover:text-ai focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:h-4 sm:w-4"
       >
         <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
       </button>

@@ -6,6 +6,7 @@ import {
 } from "../lib/scenarios";
 import {
   DEFAULT_SENSITIVITY_MATRIX,
+  STRESS_CYCLE_MATRIX,
   StressEngineError,
   calculateHoldingShock,
   cloneSensitivityMatrix,
@@ -712,6 +713,56 @@ test("UX Upgrade: Indian asset autocomplete maps major stocks & Upstream/Downstr
     const sum = starter.holdings.reduce((s, h) => s + h.valueINR, 0);
     assert.equal(sum, 1_000_000, `${starter.label} must sum to ₹10,00,000`);
   }
+  // Proxy assets carry explicit disclaimer notes
+  assert.ok(lookupIndianAsset("NIFTYBEES")?.note?.includes("proxy"));
+  assert.ok(lookupIndianAsset("Reliance")?.note?.includes("proxy"));
+});
+
+test("Audit Fixes: Custom matrix diff round-trips via Share Link and Stress-Cycle preset validates", () => {
+  const custom = cloneSensitivityMatrix(STRESS_CYCLE_MATRIX);
+  custom.IT.crudePer10Pct = -1.5;
+  const encoded = encodeShareState({
+    holdings: DEFAULT_PORTFOLIO,
+    factors: PRESET_SCENARIOS[0]!.factors,
+    scenarioLabel: PRESET_SCENARIOS[0]!.label,
+    customMatrix: custom,
+  });
+  assert.ok(encoded && encoded.length > 20);
+  const decoded = decodeShareState(encoded);
+  assert.ok(decoded?.customMatrix, "Decoded share state must include customMatrix");
+  assert.equal(decoded.customMatrix.IT.crudePer10Pct, -1.5);
+  assert.equal(decoded.customMatrix.Gold.globalPer10PctDrop, 4.2);
+
+  // Stress-Cycle matrix produces exact ₹0 variance
+  const res = runStressTest(
+    DEFAULT_PORTFOLIO,
+    PRESET_SCENARIOS[4]!.factors,
+    PRESET_SCENARIOS[4]!.label,
+    STRESS_CYCLE_MATRIX
+  );
+  assert.equal(res.varianceINR, 0);
+});
+
+test("Audit Fixes: Audit CSV uses roundHalfAway matching UI percentages", () => {
+  // Construct holding where contribution hits -7.45% exact
+  const holdings: Holding[] = [
+    { id: "p1", name: "TestStock", sector: "IT", valueINR: 100000 },
+  ];
+  const custom = cloneSensitivityMatrix(DEFAULT_SENSITIVITY_MATRIX);
+  custom.IT = {
+    crudePer10Pct: -7.45,
+    ratePer50Bps: 0,
+    inrPer1Pct: 0,
+    globalPer10PctDrop: 0,
+  };
+  const res = runStressTest(
+    holdings,
+    { crudePct: 10, rateBps: 0, inrWeaknessPct: 0, globalEquityShockPct: 0 },
+    "HalfAway",
+    custom
+  );
+  const csv = exportAuditReportToCsv(res);
+  assert.ok(csv.includes(",-7.45,-7.45,"), "Audit CSV must preserve exact half-away rounded decimals");
 });
 
 console.log(`\nALL ${passed} TESTS PASSED SUCCESSFULLY.`);

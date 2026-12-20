@@ -78,17 +78,17 @@ export function ScenarioComparison({
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-borderSubtle">
-        <table className="w-full min-w-[640px] border-collapse text-left text-[11px]">
+        <table className="w-full border-collapse text-left text-[11px]">
           <thead>
             <tr className="border-b border-borderSubtle bg-bg/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              <th className="px-2.5 py-2">Scenario</th>
-              <th className="px-2 py-2 text-right">Net Impact</th>
-              <th className="px-2 py-2 text-right">Net %</th>
-              <th className="px-2 py-2 text-right">Drawdown</th>
-              <th className="px-2 py-2 text-right">Cushion</th>
-              <th className="px-2 py-2">Worst Holding</th>
-              <th className="px-2 py-2">Best / Least Hit</th>
-              <th className="px-2.5 py-2 text-right">Risk Score</th>
+              <th className="px-2 py-2">Scenario</th>
+              <th className="px-1.5 py-2 text-right">Impact</th>
+              <th className="px-1.5 py-2 text-right">Net %</th>
+              <th className="hidden px-1.5 py-2 text-right xl:table-cell">DD %</th>
+              <th className="hidden px-1.5 py-2 text-right xl:table-cell">Cushion</th>
+              <th className="px-1.5 py-2">Worst</th>
+              <th className="px-1.5 py-2">Best / Least Hit</th>
+              <th className="px-2 py-2 text-right">Risk</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-borderSubtle/70">
@@ -123,24 +123,26 @@ export function ScenarioComparison({
                         : "bg-panel text-slate-200 hover:bg-panelAlt/70"
                     }`}
                   >
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center gap-2">
+                    <td className="px-2 py-2">
+                      <div className="flex items-center gap-1.5">
                         <span
                           className={`h-2 w-2 shrink-0 rounded-full ${
                             isActive ? "bg-ai" : "bg-slate-600"
                           }`}
                           aria-hidden="true"
                         />
-                        <span className="font-medium">{preset.name}</span>
+                        <span className="font-medium leading-tight">
+                          {preset.name}
+                        </span>
                         {isActive && (
-                          <span className="rounded bg-ai/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ai">
+                          <span className="hidden rounded bg-ai/20 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ai 2xl:inline">
                             Active
                           </span>
                         )}
                       </div>
                     </td>
                     <td
-                      className={`px-3 py-2.5 text-right font-mono font-semibold tabular-nums ${
+                      className={`whitespace-nowrap px-1.5 py-2 text-right font-mono font-semibold tabular-nums ${
                         isNeg
                           ? "text-drawdown"
                           : isPos
@@ -151,7 +153,7 @@ export function ScenarioComparison({
                       {formatSignedINR(result.totalChangeINR)}
                     </td>
                     <td
-                      className={`px-3 py-2.5 text-right font-mono tabular-nums ${
+                      className={`whitespace-nowrap px-1.5 py-2 text-right font-mono tabular-nums ${
                         isNeg
                           ? "text-rose-300"
                           : isPos
@@ -161,32 +163,32 @@ export function ScenarioComparison({
                     >
                       {formatPct(result.netImpactPct, 2, true)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums">
+                    <td className="hidden whitespace-nowrap px-1.5 py-2 text-right font-mono text-slate-300 tabular-nums xl:table-cell">
                       {formatPct(drawdownPct, 2, false)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono text-emerald-300/90 tabular-nums">
+                    <td className="hidden whitespace-nowrap px-1.5 py-2 text-right font-mono text-emerald-300/90 tabular-nums xl:table-cell">
                       {result.cushionINR > 0
                         ? `+${formatINR(result.cushionINR)}`
                         : "₹0"}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-300">
+                    <td className="px-1.5 py-2 text-slate-300">
                       {result.worstHolding ? (
-                        <span className="inline-flex items-center gap-1">
-                          <span className="max-w-[100px] truncate">
+                        <div className="leading-tight">
+                          <span className="block max-w-[96px] truncate">
                             {result.worstHolding.name}
                           </span>
                           <span className="font-mono text-[10px] text-rose-300 tabular-nums">
-                            ({formatSignedINR(result.worstHolding.changeINR)})
+                            {formatSignedINR(result.worstHolding.changeINR)}
                           </span>
-                        </span>
+                        </div>
                       ) : (
                         "—"
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-300">
+                    <td className="px-1.5 py-2 text-slate-300">
                       {result.bestHolding ? (
-                        <span className="inline-flex items-center gap-1">
-                          <span className="max-w-[100px] truncate">
+                        <div className="leading-tight">
+                          <span className="block max-w-[96px] truncate">
                             {result.bestHolding.name}
                           </span>
                           <span
@@ -196,16 +198,16 @@ export function ScenarioComparison({
                                 : "text-slate-400"
                             }`}
                           >
-                            ({formatSignedINR(result.bestHolding.changeINR)})
+                            {formatSignedINR(result.bestHolding.changeINR)}
                           </span>
-                        </span>
+                        </div>
                       ) : (
                         "—"
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right">
+                    <td className="whitespace-nowrap px-2 py-2 text-right">
                       <span
-                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${RISK_BADGE[riskLevel]}`}
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${RISK_BADGE[riskLevel]}`}
                       >
                         {riskScore} · {riskLevel}
                       </span>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Database, Lock, Trash2, X } from "lucide-react";
 import { DISCLAIMER_TEXT } from "@/lib/scenarios";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 import { MATRIX_VERSION } from "@/lib/types";
 
 interface MethodologyModalProps {
@@ -17,18 +18,13 @@ export function MethodologyModal({
   onClearLocalData,
 }: MethodologyModalProps) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) {
-      setConfirmClear(false);
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    if (!open) setConfirmClear(false);
+  }, [open]);
+
+  useDialogFocus(open, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -46,7 +42,11 @@ export function MethodologyModal({
         onClick={onClose}
       />
 
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-borderSubtle bg-bg shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-borderSubtle bg-bg shadow-2xl outline-none"
+      >
         <div className="flex items-center justify-between gap-3 border-b border-borderSubtle bg-panel px-5 py-4">
           <div>
             <h2
@@ -114,13 +114,13 @@ export function MethodologyModal({
             <p className="text-slate-300">
               No personal identity data or API keys are ever exposed in the
               browser. When you click{" "}
-              <strong className="text-white">Analyze with AI</strong>, only
+              <strong className="text-white">Run AI Check</strong>, only
               aggregated sector weights, computed Rupee totals, factor
               contributions, and shock assumptions are sent server-side to
               Gemini (with <code className="font-mono text-slate-100">store: false</code>
-              ); raw holding names stay local and are not sent to Gemini.
-              Natural-language scenario text is sent only when you click{" "}
-              <strong className="text-white">Parse Scenario</strong>.
+              ); raw holding names stay local and are not sent to Gemini. Any
+              custom event description you enter is sent only when you click{" "}
+              <strong className="text-white">Run AI Check</strong>.
             </p>
           </section>
 

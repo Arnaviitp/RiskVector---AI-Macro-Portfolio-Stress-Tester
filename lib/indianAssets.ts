@@ -5,6 +5,7 @@ export interface IndianAssetSuggestion {
   symbol: string;
   sector: Sector;
   kind: "Equity" | "ETF" | "Mutual Fund";
+  note?: string;
 }
 
 /**
@@ -35,11 +36,41 @@ export const INDIAN_ASSETS: readonly IndianAssetSuggestion[] = [
   { name: "Bajaj Finance", symbol: "BAJFINANCE", sector: "Banking", kind: "Equity" },
   { name: "Bajaj Finserv", symbol: "BAJAJFINSV", sector: "Banking", kind: "Equity" },
   { name: "Nippon BankBees", symbol: "BANKBEES", sector: "Banking", kind: "ETF" },
-  { name: "Nippon NiftyBees", symbol: "NIFTYBEES", sector: "Banking", kind: "ETF" },
-  { name: "Nippon JuniorBees", symbol: "JUNIORBEES", sector: "Banking", kind: "ETF" },
-  { name: "Parag Parikh Flexi Cap", symbol: "PPFAS", sector: "Banking", kind: "Mutual Fund" },
-  { name: "HDFC Mid-Cap Opportunities", symbol: "HDFCMIDCAP", sector: "Banking", kind: "Mutual Fund" },
-  { name: "L&T", symbol: "LT", sector: "Banking", kind: "Equity" },
+  {
+    name: "Nippon NiftyBees",
+    symbol: "NIFTYBEES",
+    sector: "Banking",
+    kind: "ETF",
+    note: "Broad-market index ETF — mapped to Banking as a liquid proxy; override as needed.",
+  },
+  {
+    name: "Nippon JuniorBees",
+    symbol: "JUNIORBEES",
+    sector: "Banking",
+    kind: "ETF",
+    note: "Broad-market Nifty Next 50 ETF — mapped to Banking as a proxy; override as needed.",
+  },
+  {
+    name: "Parag Parikh Flexi Cap",
+    symbol: "PPFAS",
+    sector: "Banking",
+    kind: "Mutual Fund",
+    note: "Diversified flexi-cap fund — mapped to Banking as a proxy; override as needed.",
+  },
+  {
+    name: "HDFC Mid-Cap Opportunities",
+    symbol: "HDFCMIDCAP",
+    sector: "Banking",
+    kind: "Mutual Fund",
+    note: "Diversified mid-cap fund — mapped to Banking as a proxy; override as needed.",
+  },
+  {
+    name: "L&T",
+    symbol: "LT",
+    sector: "Banking",
+    kind: "Equity",
+    note: "Industrials/Infra conglomerate — mapped to Banking as a cyclical proxy; override as needed.",
+  },
 
   // Auto
   { name: "Tata Motors", symbol: "TATAMOTORS", sector: "Auto", kind: "Equity" },
@@ -61,7 +92,13 @@ export const INDIAN_ASSETS: readonly IndianAssetSuggestion[] = [
   // Upstream Energy
   { name: "ONGC", symbol: "ONGC", sector: "Upstream Energy", kind: "Equity" },
   { name: "Oil India", symbol: "OIL", sector: "Upstream Energy", kind: "Equity" },
-  { name: "Reliance", symbol: "RELIANCE", sector: "Upstream Energy", kind: "Equity" },
+  {
+    name: "Reliance",
+    symbol: "RELIANCE",
+    sector: "Upstream Energy",
+    kind: "Equity",
+    note: "Conglomerate (O2C, Jio, Retail, E&P) — mapped to Upstream Energy as a proxy; override as needed.",
+  },
   { name: "Vedanta", symbol: "VEDL", sector: "Upstream Energy", kind: "Equity" },
   { name: "GAIL", symbol: "GAIL", sector: "Upstream Energy", kind: "Equity" },
   { name: "Coal India", symbol: "COALINDIA", sector: "Upstream Energy", kind: "Equity" },
@@ -91,7 +128,13 @@ export const INDIAN_ASSETS: readonly IndianAssetSuggestion[] = [
   { name: "Dabur", symbol: "DABUR", sector: "FMCG", kind: "Equity" },
   { name: "Marico", symbol: "MARICO", sector: "FMCG", kind: "Equity" },
   { name: "Tata Consumer", symbol: "TATACONSUM", sector: "FMCG", kind: "Equity" },
-  { name: "Titan", symbol: "TITAN", sector: "FMCG", kind: "Equity" },
+  {
+    name: "Titan",
+    symbol: "TITAN",
+    sector: "FMCG",
+    kind: "Equity",
+    note: "Discretionary jewellery/watches retail — mapped to FMCG as a consumer proxy.",
+  },
 
   // Gold
   { name: "Nippon GoldBees", symbol: "GOLDBEES", sector: "Gold", kind: "ETF" },

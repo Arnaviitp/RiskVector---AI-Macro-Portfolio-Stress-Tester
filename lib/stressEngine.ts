@@ -91,6 +91,74 @@ export const DEFAULT_SENSITIVITY_MATRIX: SensitivityMatrix = {
   },
 };
 
+/**
+ * Optional illustrative "Stress-Cycle (Higher Macro Beta)" matrix preset
+ * simulating wider cross-asset drawdowns during liquidity crunches.
+ * Strictly educational assumptions — NOT empirically calibrated regressions.
+ */
+export const STRESS_CYCLE_MATRIX: SensitivityMatrix = {
+  IT: {
+    crudePer10Pct: -0.4,
+    ratePer50Bps: -2.4,
+    inrPer1Pct: 1.4,
+    globalPer10PctDrop: -12.0,
+  },
+  Banking: {
+    crudePer10Pct: -2.2,
+    ratePer50Bps: -2.2,
+    inrPer1Pct: -0.9,
+    globalPer10PctDrop: -9.5,
+  },
+  Auto: {
+    crudePer10Pct: -3.6,
+    ratePer50Bps: -4.0,
+    inrPer1Pct: -1.2,
+    globalPer10PctDrop: -10.5,
+  },
+  Paints: {
+    crudePer10Pct: -4.8,
+    ratePer50Bps: -2.8,
+    inrPer1Pct: -1.5,
+    globalPer10PctDrop: -8.0,
+  },
+  "Upstream Energy": {
+    crudePer10Pct: 4.2,
+    ratePer50Bps: -0.8,
+    inrPer1Pct: 0.5,
+    globalPer10PctDrop: -8.5,
+  },
+  "Downstream Energy": {
+    crudePer10Pct: -4.2,
+    ratePer50Bps: -2.0,
+    inrPer1Pct: -1.6,
+    globalPer10PctDrop: -7.0,
+  },
+  Pharma: {
+    crudePer10Pct: -0.5,
+    ratePer50Bps: -1.0,
+    inrPer1Pct: 1.1,
+    globalPer10PctDrop: -4.8,
+  },
+  FMCG: {
+    crudePer10Pct: -1.2,
+    ratePer50Bps: -1.4,
+    inrPer1Pct: -0.4,
+    globalPer10PctDrop: -4.2,
+  },
+  Gold: {
+    crudePer10Pct: 1.6,
+    ratePer50Bps: -0.7,
+    inrPer1Pct: 1.2,
+    globalPer10PctDrop: 4.2,
+  },
+  Debt: {
+    crudePer10Pct: -0.8,
+    ratePer50Bps: -2.3,
+    inrPer1Pct: -0.4,
+    globalPer10PctDrop: 1.4,
+  },
+};
+
 export class StressEngineError extends Error {
   constructor(message: string) {
     super(message);

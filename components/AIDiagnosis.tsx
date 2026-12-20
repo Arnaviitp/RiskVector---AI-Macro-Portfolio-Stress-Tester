@@ -90,7 +90,7 @@ export function AIDiagnosis({
             type="button"
             disabled={isAnalyzing}
             onClick={onReanalyze}
-            className="no-print inline-flex items-center gap-1.5 rounded-md border border-warn/60 bg-warn/15 px-2.5 py-1 text-[11px] font-semibold text-warn transition hover:bg-warn/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50"
+            className="no-print inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-warn/60 bg-warn/15 px-3 py-1.5 text-[11px] font-semibold text-warn transition hover:bg-warn/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-50 sm:min-h-[30px] sm:px-2.5 sm:py-1"
           >
             <RefreshCw
               className={`h-3 w-3 ${isAnalyzing ? "animate-spin" : ""}`}
@@ -106,7 +106,7 @@ export function AIDiagnosis({
         <Info className="h-3 w-3 shrink-0 text-slate-500" aria-hidden="true" />
         <span>
           Only sector weights &amp; shock factors are sent to Gemini; raw names
-          stay local unless you click Analyze.
+          stay local unless you click Run AI Check.
         </span>
       </p>
 

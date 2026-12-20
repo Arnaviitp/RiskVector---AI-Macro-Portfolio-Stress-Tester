@@ -22,7 +22,7 @@ It enforces strict separation between **Layer 1 (deterministic quantitative arit
   - `POST /api/parse-scenario`: Translates plain-English hypothetical events into bounded macro shock factors via Gemini or the deterministic keyword fallback.
   - `GET /api/health`: Reports whether a server-side `GEMINI_API_KEY` is configured (without exposing secrets).
 
-> **Model note:** The original specification referenced `gemini-2.5-flash`, which now returns HTTP 404 (`no longer available to new users`). RiskVector defaults to `gemini-3.5-flash-lite` on `@google/genai@3.12.0` (`ai.interactions.create` with `store: false` and structured JSON `response_format`), with `gemini-4-hydrogen` as an in-budget fallback model. You can override the primary model string via `GEMINI_MODEL`.
+> **Model note:** The original specification referenced `gemini-2.5-flash`, which now returns HTTP 404 (`no longer available to new users`). RiskVector defaults to `gemini-3.5-flash-lite` on `@google/genai@3.12.0` (`ai.interactions.create` with `store: false`, flat JSON schema, Zod validation, `MAX_TOKENS` guard, and 8s `AbortController` timeout), with `gemini-3.1-flash-lite` as a fast secondary model. Override the primary model string via `GEMINI_MODEL`.
 
 ---
 
@@ -95,28 +95,40 @@ app/
 └── page.tsx
 components/
 ├── AIDiagnosis.tsx
+├── AIStatusBadge.tsx
 ├── AuditDrawer.tsx
 ├── AuditTable.tsx
+├── ErrorBoundary.tsx
+├── FactorBreakdownCard.tsx
 ├── Header.tsx
 ├── HedgeCard.tsx
 ├── HedgeComparison.tsx
+├── HelpTooltip.tsx
+├── HeroVerdict.tsx
 ├── ImpactChart.tsx
 ├── KPISection.tsx
-├── MacroSliders.tsx
+├── MethodologyModal.tsx
 ├── PortfolioBuilder.tsx
 ├── RiskVectorApp.tsx
-├── ScenarioControls.tsx
-├── ScenarioParser.tsx
+├── RunHistory.tsx
+├── ScenarioComparison.tsx
+├── ScenarioStudio.tsx
 └── SectorAllocationChart.tsx
 lib/
 ├── ai.ts
 ├── csv.ts
 ├── fallback.ts
 ├── format.ts
+├── indianAssets.ts
+├── rateLimit.ts
 ├── scenarios.ts
+├── shareLink.ts
+├── storage.ts
 ├── stressEngine.ts
 ├── types.ts
+├── useDialogFocus.ts
 └── validation.ts
+.github/workflows/ci.yml
 scripts/
 └── verifyEngine.ts
 .env.example
